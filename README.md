@@ -88,11 +88,4 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
    adb reboot recovery
 ```
 
-回退原厂：
-
-```
-xz -dc stock/vendor_boot.img.xz > vendor_boot_stock.img
-fastboot flash vendor_boot vendor_boot_stock.img
-```
-
 基线版本：PLF110 16.0.8.302（Android 16，内核 6.1.157）。不要混用其它固件版本的 vendor_boot。
