@@ -43,11 +43,12 @@ lunch twrp_op60f9l1-bp2a-eng
 m vendorbootimage -j$(nproc)
 ```
 
-把 YARP recovery 分片打进原厂 `vendor_boot.img`（只替换 recovery 分片，platform 分片、DTB、AVB footer 保持原厂）：
+给 AOSP 编译出的 `vendor_boot.img` 套上原厂 AVB footer（platform 分片来自 `prebuilt/platform` 的模块，recovery 分片是 YARP，DTB 为原厂）：
 
 ```
 xz -dc stock/vendor_boot.img.xz > stock/vendor_boot.img
 python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
+  --mode aosp \
   --stock stock/vendor_boot.img \
   --recovery out/target/product/op60f9l1/vendor_boot.img \
   --out vendor_boot_yarp.img
