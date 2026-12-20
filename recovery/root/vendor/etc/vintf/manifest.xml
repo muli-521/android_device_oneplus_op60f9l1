@@ -1,0 +1,36 @@
+<!-- Recovery device VINTF manifest for Trustonic KeyMint 3 + Gatekeeper 1.
+     The AOSP VINTF loader only merges vendor fragments on top of a main
+     device manifest, so /vendor/etc/vintf/manifest.xml must exist.  Do NOT
+     also ship the per-HAL fragments under /vendor/etc/vintf/manifest/ :
+     declaring the same HAL twice makes VINTF fail with a conflicting
+     FqInstance and the whole device manifest is dropped. -->
+<manifest version="7.0" type="device">
+    <hal format="aidl">
+        <name>android.hardware.gatekeeper</name>
+        <version>1</version>
+        <fqname>IGatekeeper/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>3</version>
+        <fqname>IKeyMintDevice/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>3</version>
+        <fqname>IRemotelyProvisionedComponent/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.secureclock</name>
+        <fqname>ISecureClock/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.sharedsecret</name>
+        <fqname>ISharedSecret/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.vibrator</name>
+        <version>2</version>
+        <fqname>IVibrator/default</fqname>
+    </hal>
+</manifest>

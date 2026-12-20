@@ -46,7 +46,10 @@ on fs
     mkdir /data/vendor/touchconfig 0771 system system
 
 on property:twrp.storage.ready=1
-    # /vendor and /odm are mounted by now, so the full stock mcRegistry is visible.
+    # TWRP's lpmapper has created the super logical partitions by now.
+    start mount-vendor
+    # The bundled Trustonic stack in this ramdisk does not need /vendor, but the
+    # persist registry (mcRegistry) must be mounted (done in `on fs`).
     start mobicore
 
 on property:ro.vendor.trustonic.ready=true
@@ -56,3 +59,24 @@ on property:ro.vendor.trustonic.ready=true
 on boot
     # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
     setprop sys.usb.config adb
+
+# Mount the stock vendor/odm of the running firmware under /mnt so that the
+# ramdisk's own /vendor (bundled KeyMint/Gatekeeper/mcRegistry) stays visible.
+service mount-vendor /system/bin/sh /mount_vendor.sh
+    class core
+    user root
+    group root
+    disabled
+    seclabel u:r:su:s0
+
+# Stock AIDL vibrator HAL (from /odm).  Needs the framework and device VINTF
+# entries for android.hardware.vibrator IVibrator/default.
+service vendor.oplus.vibrator /mnt/odm/bin/hw/vendor.oplus.hardware.vibrator-service
+    class late_start
+    user system
+    group system input
+    setenv LD_LIBRARY_PATH /mnt/vendor/lib64:/mnt/odm/lib64:/system/lib64
+    setenv RICHTAP_DEVICE_PATH /dev/awinic_haptic
+    setenv ENV_RICHTAP_CONFIG_PATH /mnt/odm/etc/aac_richtap.config
+    disabled
+    seclabel u:r:su:s0

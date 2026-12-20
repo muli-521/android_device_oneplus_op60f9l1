@@ -143,6 +143,9 @@ TW_INCLUDE_NTFS_3G := true
 TW_INCLUDE_LOGCAT := true
 TARGET_USES_LOGD := true
 TW_ENABLE_ALL_PARTITION_TOOLS := true
+# Use the stock AIDL vibrator HAL (android.hardware.vibrator IVibrator/default).
+TW_SUPPORT_INPUT_AIDL_HAPTICS := true
+TW_SUPPORT_INPUT_AIDL_HAPTICS_FQNAME := IVibrator/default
 TW_RECOVERY_ADDITIONAL_RELINK_LIBRARY_FILES += \
     $(TARGET_OUT_SHARED_LIBRARIES)/libfs_mgr_binder.so \
     $(TARGET_OUT_SHARED_LIBRARIES)/libsnapshot.so

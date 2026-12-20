@@ -1,0 +1,37 @@
+<!-- Recovery framework VINTF manifest.
+     servicemanager resolves AIDL instances against the *framework* manifest
+     (/system/etc/vintf/manifest.xml).  Without it every vendor AIDL HAL
+     registration is rejected with "Could not find ... in the VINTF manifest"
+     and KeyMint / Gatekeeper abort immediately, which breaks FBE decryption.
+     android.system.keystore2 and android.se.omapi are declared by the TWRP
+     fragments in /system/etc/vintf/manifest/ and must not be repeated here. -->
+<manifest version="9.0" type="framework">
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>3</version>
+        <fqname>IKeyMintDevice/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>3</version>
+        <fqname>IRemotelyProvisionedComponent/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.gatekeeper</name>
+        <version>1</version>
+        <fqname>IGatekeeper/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.secureclock</name>
+        <fqname>ISecureClock/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.sharedsecret</name>
+        <fqname>ISharedSecret/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.vibrator</name>
+        <version>2</version>
+        <fqname>IVibrator/default</fqname>
+    </hal>
+</manifest>
