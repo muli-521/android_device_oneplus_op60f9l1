@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# TWRP recovery.fstab for OnePlus Ace 5 Racing (PLF110 / op60f9l1, MT6989)
+# Layout: A/B + Virtual A/B + dynamic super, f2fs userdata, metadata encryption.
+# Baseline: existing Android 16 dump (ColorOS 16, kernel 6.1.157).
+# Partition layout cross-checked against the official ColorOS 15 scatter
+# MT6989_24825_Android_scatter.txt (boot 64MiB, init_boot 8MiB, vendor_boot 64MiB,
+# dtbo 8MiB, metadata 0x49f8000, persist 0x3000000, super 0x369200000).
+
+# ---------------------------------------------------------------------------
+# Dynamic (logical) partitions inside super.  'slotselect' lets the TWRP
+# fs_mgr/lpunpack layer pick system_a/system_b from the current slot.
+# first_stage_mount / avb flags are intentionally omitted for TWRP.
+# ---------------------------------------------------------------------------
+system            /system            erofs  ro  wait,slotselect,logical
+system            /system            ext4   ro  wait,slotselect,logical
+system_ext        /system_ext        erofs  ro  wait,slotselect,logical
+system_ext        /system_ext        ext4   ro  wait,slotselect,logical
+vendor            /vendor            erofs  ro  wait,slotselect,logical
+vendor            /vendor            ext4   ro  wait,slotselect,logical
+product           /product           erofs  ro  wait,slotselect,logical
+product           /product           ext4   ro  wait,slotselect,logical
+odm               /odm               erofs  ro  wait,slotselect,logical
+odm               /odm               ext4   ro  wait,slotselect,logical
+vendor_dlkm       /vendor_dlkm       erofs  ro  wait,slotselect,logical
+vendor_dlkm       /vendor_dlkm       ext4   ro  wait,slotselect,logical
+odm_dlkm          /odm_dlkm          erofs  ro  wait,slotselect,logical
+odm_dlkm          /odm_dlkm          ext4   ro  wait,slotselect,logical
+system_dlkm       /system_dlkm       erofs  ro  wait,slotselect,logical
+system_dlkm       /system_dlkm       ext4   ro  wait,slotselect,logical
+my_product        /my_product        erofs  ro  wait,slotselect,logical
+my_product        /my_product        ext4   ro  wait,slotselect,logical
+my_engineering    /my_engineering    erofs  ro  wait,slotselect,logical
+my_engineering    /my_engineering    ext4   ro  wait,slotselect,logical
+my_company        /my_company        erofs  ro  wait,slotselect,logical
+my_company        /my_company        ext4   ro  wait,slotselect,logical
+my_carrier        /my_carrier        erofs  ro  wait,slotselect,logical
+my_carrier        /my_carrier        ext4   ro  wait,slotselect,logical
+my_region         /my_region         erofs  ro  wait,slotselect,logical
+my_region         /my_region         ext4   ro  wait,slotselect,logical
+my_heytap         /my_heytap         erofs  ro  wait,slotselect,logical
+my_heytap         /my_heytap         ext4   ro  wait,slotselect,logical
+my_stock          /my_stock          erofs  ro  wait,slotselect,logical
+my_stock          /my_stock          ext4   ro  wait,slotselect,logical
+my_preload        /my_preload        erofs  ro  wait,slotselect,logical
+my_preload        /my_preload        ext4   ro  wait,slotselect,logical
+my_bigball        /my_bigball        erofs  ro  wait,slotselect,logical
+my_bigball        /my_bigball        ext4   ro  wait,slotselect,logical
+my_manifest       /my_manifest       erofs  ro  wait,slotselect,logical
+my_manifest       /my_manifest       ext4   ro  wait,slotselect,logical
+
+# ---------------------------------------------------------------------------
+# Encrypted storage
+# ---------------------------------------------------------------------------
+/dev/block/by-name/metadata /metadata f2fs noatime,nosuid,nodev,discard wait,check,formattable
+/dev/block/by-name/userdata /data f2fs noatime,nosuid,nodev,discard,noflush_merge,fsync_mode=nobarrier,reserve_root=134217,resgid=1065,inlinecrypt wait,check,formattable,quota,latemount,resize,reservedsize=128m,checkpoint=fs,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,keydirectory=/metadata/vold/metadata_encryption,fsverity,fscompress,sysfs_path=/sys/devices/platform/soc/112b0000.ufshci
+
+# ---------------------------------------------------------------------------
+# Vendor / modem / sensor partitions (backup + persist for TEE)
+# ---------------------------------------------------------------------------
+/dev/block/by-name/persist /mnt/vendor/persist ext4 noatime,nosuid,nodev,noauto_da_alloc,discard wait,check,formattable
+/dev/block/by-name/protect1 /mnt/vendor/protect_f ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/protect2 /mnt/vendor/protect_s ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+/dev/block/by-name/nvdata /mnt/vendor/nvdata ext4 noatime,nosuid,nodev,noauto_da_alloc,discard wait,check,formattable
+/dev/block/by-name/nvcfg /mnt/vendor/nvcfg ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable
+
+# Stock recovery maps oplusreserve2 (256 MiB) as /cache.  Keep it optional.
+/dev/block/by-name/oplusreserve2 /cache ext4 noatime,nosuid,nodev,discard wait,check,formattable
+
+# ---------------------------------------------------------------------------
+# Removable storage
+# ---------------------------------------------------------------------------
+/devices/platform/soc/11201000.usb0/11200000.xhci* /usb_otg auto defaults wait,voldmanaged=usbotg:auto,storage,removable
+/devices/platform/soc/11240000.mmc* /external_sd auto defaults wait,voldmanaged=sdcard1:auto,storage,removable
+
+# ---------------------------------------------------------------------------
+# Physical A/B boot-chain partitions and misc
+# ---------------------------------------------------------------------------
+/dev/block/by-name/boot /boot emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/init_boot /init_boot emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/vendor_boot /vendor_boot emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/dtbo /dtbo emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/vbmeta /vbmeta emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/vbmeta_system /vbmeta_system emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/vbmeta_vendor /vbmeta_vendor emmc defaults slotselect,backup=1,flashimg=1
+/dev/block/by-name/misc /misc emmc defaults defaults
+/dev/block/by-name/frp /persistent emmc defaults defaults
+/dev/block/by-name/logo /logo emmc defaults backup=1
+/dev/block/by-name/expdb /expdb emmc defaults defaults
+/dev/block/by-name/seccfg /seccfg emmc defaults backup=1
+/dev/block/by-name/proinfo /proinfo emmc defaults defaults
+/dev/block/by-name/nvram /nvram emmc defaults defaults
+/dev/block/by-name/otp /otp emmc defaults defaults
+/dev/block/by-name/boot_para /boot_para emmc defaults defaults
+/dev/block/by-name/para /para emmc defaults defaults

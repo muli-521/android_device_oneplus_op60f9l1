@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# TWRP init for OnePlus Ace 5 Racing (PLF110 / op60f9l1 / MT6989)
+import /init.recovery.trustonic.rc
+
+on early-init
+    # Bring-up is permissive; vendor TEE services are not labelled for recovery.
+    exec u:r:init:s0 root root -- /system/bin/toybox setenforce 0
+
+on init
+    # MTK USB0 UDC is 11201000.usb0 (stock init.recovery.mt6989.rc + usb.rc).
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller "11201000.usb0"
+    setprop vendor.usb.controller "11201000.usb0"
+    # mtk_plpath_utils is not required for bring-up; keep its nodes for fastbootd.
+    symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
+
+on fs
+    # TEE registry lives on persist.  Mount it before mcDriverDaemon starts.
+    mkdir /mnt/vendor/persist 0771 system system
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist noatime nosuid nodev noauto_da_alloc nodelalloc commit=1
+    mkdir /mnt/vendor/persist/mcRegistry 0771 system system
+    mkdir /mnt/vendor/persist/keybox 0771 system system
+    chown system system /mnt/vendor/persist /mnt/vendor/persist/mcRegistry /mnt/vendor/persist/keybox
+    chmod 0771 /mnt/vendor/persist /mnt/vendor/persist/mcRegistry /mnt/vendor/persist/keybox
+
+    # Trustonic MobiCore character devices (mirrors stock vendor/etc/ueventd.rc)
+    chown system system /dev/mobicore
+    chmod 0600 /dev/mobicore
+    chown system system /dev/mobicore-user
+    chmod 0660 /dev/mobicore-user
+    chown system system /dev/t-base-tui
+    chmod 0660 /dev/t-base-tui
+    chown system system /dev/teeperf
+    chmod 0660 /dev/teeperf
+
+    # Touch / display debug nodes
+    chown system system /dev/touch
+    chmod 0660 /dev/touch
+    mkdir /data/vendor/touch 0771 system system
+    mkdir /data/vendor/touchconfig 0771 system system
+
+on property:twrp.storage.ready=1
+    # /vendor and /odm are mounted by now, so the full stock mcRegistry is visible.
+    start mobicore
+
+on property:ro.vendor.trustonic.ready=true
+    start vendor.keymint-trustonic
+    start vendor.gatekeeper-default
+
+on boot
+    # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
+    setprop sys.usb.config adb

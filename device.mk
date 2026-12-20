@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+# TWRP product configuration for OnePlus Ace 5 Racing (PLF110 / op60f9l1)
+
+DEVICE_PATH := device/oneplus/op60f9l1
+
+$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/ramdisk_stub.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
+$(call inherit-product, vendor/twrp/config/common.mk)
+
+# ---------------------------------------------------------------------------
+# Stock platform-ramdisk pieces used when building vendor_boot.img natively.
+#   first_stage_ramdisk/fstab.mt6989 : stock first-stage fstab
+#   lib/modules/*                    : 276 stock modules + modules.load.recovery
+#                                      (includes aa600 panel + s3910/ft3683 touch)
+# ---------------------------------------------------------------------------
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/prebuilt/platform,$(TARGET_COPY_OUT_VENDOR_RAMDISK))
+
+# Inputs under recovery/root are picked up by TARGET_RECOVERY_DEVICE_DIRS in
+# BoardConfig.mk, so they land in the standalone recovery fragment.
+
+# ---------------------------------------------------------------------------
+# Virtual A/B + dynamic partitions
+# ---------------------------------------------------------------------------
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+AB_OTA_UPDATER := true
+AB_OTA_PARTITIONS += \
+    boot \
+    dtbo \
+    init_boot \
+    odm \
+    odm_dlkm \
+    product \
+    system \
+    system_dlkm \
+    system_ext \
+    vbmeta \
+    vbmeta_system \
+    vbmeta_vendor \
+    vendor \
+    vendor_boot \
+    vendor_dlkm \
+    my_bigball \
+    my_carrier \
+    my_company \
+    my_engineering \
+    my_heytap \
+    my_manifest \
+    my_preload \
+    my_product \
+    my_region \
+    my_stock
+
+PRODUCT_VIRTUAL_AB_OTA := true
+PRODUCT_VIRTUAL_AB_COMPRESSION := true
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.virtual_ab.enabled=true \
+    ro.virtual_ab.compression.enabled=true \
+    ro.virtual_ab.compression.xor.enabled=true \
+    ro.virtual_ab.compression.threads=true \
+    ro.virtual_ab.userspace.snapshots.enabled=true \
+    ro.virtual_ab.batch_writes=true \
+    ro.virtual_ab.io_uring.enabled=true
+
+# ---------------------------------------------------------------------------
+# Image build switches: only vendor_boot (and recovery ramdisk) are produced.
+# ---------------------------------------------------------------------------
+PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
+PRODUCT_BUILD_RECOVERY_IMAGE := true
+PRODUCT_BUILD_BOOT_IMAGE := false
+PRODUCT_BUILD_INIT_BOOT_IMAGE := false
+PRODUCT_BUILD_VBMETA_IMAGE := false
+PRODUCT_BUILD_DEBUG_BOOT_IMAGE := false
+PRODUCT_BUILD_DEBUG_VENDOR_BOOT_IMAGE := false
+PRODUCT_BUILD_SYSTEM_IMAGE := false
+PRODUCT_BUILD_SYSTEM_EXT_IMAGE := false
+PRODUCT_BUILD_PRODUCT_IMAGE := false
+PRODUCT_BUILD_VENDOR_IMAGE := false
+PRODUCT_BUILD_ODM_IMAGE := false
+PRODUCT_BUILD_SYSTEM_DLKM_IMAGE := false
+PRODUCT_BUILD_VENDOR_DLKM_IMAGE := false
+PRODUCT_BUILD_ODM_DLKM_IMAGE := false
+
+# ---------------------------------------------------------------------------
+# Recovery packages (adb, sideload, fastbootd, snapshot merge)
+# ---------------------------------------------------------------------------
+PRODUCT_PACKAGES += \
+    android.hardware.boot-V1-ndk.recovery \
+    android.hardware.boot@1.1.recovery \
+    android.hardware.fastboot-service.example_recovery \
+    android.hardware.health-service.example_recovery \
+    fastbootd \
+    hwservicemanager.recovery \
+    libdl_android.recovery \
+    snapuserd.recovery \
+    update_engine_sideload
+
+# ---------------------------------------------------------------------------
+# Properties
+# ---------------------------------------------------------------------------
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.hardware.gatekeeper=trustonic \
+    ro.hardware.kmsetkey=trustonic \
+    ro.hardware.hwcomposer=mtk_common \
+    ro.hardware.gralloc=common \
+    ro.crypto.volume.filenames_mode=aes-256-cts \
+    ro.recovery.usb.vid=18D1 \
+    twrp.drm.direct_scanout=false
+
+# The stock recovery getprop reports persist.sys.locale=zh-Hans-CN and
+# persist.sys.usb.config=adb; TWRP sets sys.usb.config itself in
+# init.recovery.mt6989.rc, so do not force persist.sys.usb.config here.
