@@ -21,8 +21,13 @@ on fs
     mount ext4 /dev/block/by-name/persist /mnt/vendor/persist noatime nosuid nodev noauto_da_alloc nodelalloc commit=1
     mkdir /mnt/vendor/persist/mcRegistry 0771 system system
     mkdir /mnt/vendor/persist/keybox 0771 system system
-    chown system system /mnt/vendor/persist /mnt/vendor/persist/mcRegistry /mnt/vendor/persist/keybox
-    chmod 0771 /mnt/vendor/persist /mnt/vendor/persist/mcRegistry /mnt/vendor/persist/keybox
+    # init builtins take a single path per command (multiple paths are rejected).
+    chown system system /mnt/vendor/persist
+    chown system system /mnt/vendor/persist/mcRegistry
+    chown system system /mnt/vendor/persist/keybox
+    chmod 0771 /mnt/vendor/persist
+    chmod 0771 /mnt/vendor/persist/mcRegistry
+    chmod 0771 /mnt/vendor/persist/keybox
 
     # Trustonic MobiCore character devices (mirrors stock vendor/etc/ueventd.rc)
     chown system system /dev/mobicore

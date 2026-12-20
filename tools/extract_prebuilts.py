@@ -160,6 +160,17 @@ def extract_roots(vendor_root: str, odm_root: str):
                     shutil.copyfile(src, os.path.join(dst, name))
                     shutil.copymode(src, os.path.join(dst, name))
                     n += 1
+        # Trustonic TAs that live on odm (mcDriverDaemon -r /odm/vendor/app/mcRegistry/...)
+        omc = os.path.join(orr, "vendor/app/mcRegistry")
+        if os.path.isdir(omc):
+            dst = os.path.join(out_odm, "vendor/app/mcRegistry")
+            os.makedirs(dst, exist_ok=True)
+            for name in os.listdir(omc):
+                src = os.path.join(omc, name)
+                if os.path.isfile(src):
+                    shutil.copyfile(src, os.path.join(dst, name))
+                    shutil.copymode(src, os.path.join(dst, name))
+                    n += 1
     print("roots: copied %d files from vendor%s" % (n, "+odm" if orr else ""))
 
 

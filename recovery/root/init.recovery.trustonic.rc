@@ -49,17 +49,23 @@ service mobicore /vendor/bin/mcDriverDaemon \
     group system
     priority -20
     disabled
+    # The binaries live in the recovery ramdisk rootfs (u:object_r:rootfs:s0),
+    # so init cannot derive a domain from the file context.  State it explicitly;
+    # recovery runs permissive anyway.
+    seclabel u:r:su:s0
 
 service vendor.keymint-trustonic /vendor/bin/hw/android.hardware.security.keymint@3.0-service.trustonic
     class early_hal
     user system
     group system
     disabled
+    seclabel u:r:su:s0
 
 service vendor.gatekeeper-default /vendor/bin/hw/android.hardware.gatekeeper-service.trustonic
     class early_hal
     user system
     disabled
+    seclabel u:r:su:s0
 
 # Optional extras (not required for /data decryption; enable after first light)
 # service soter_hal /vendor/bin/hw/vendor.trustonic.soter@1.0-service
