@@ -196,6 +196,10 @@ def main():
     ap.add_argument("--stock", required=True, help="stock vendor_boot.img")
     ap.add_argument("--recovery", help="TWRP recovery.img / vendor_boot.img / raw cpio fragment")
     ap.add_argument("--out", help="output vendor_boot image")
+    ap.add_argument("--mode", choices=("stock", "aosp"), default="stock",
+                    help="stock: replace recovery fragment inside stock vendor_boot; "
+                         "aosp: seal the AOSP-built vendor_boot (own platform fragment + "
+                         "recovery fragment + DTB) with the stock AVB footer parameters")
     ap.add_argument("--skip-avb", action="store_true",
                     help="do not regenerate AVB footer (debug only)")
     ap.add_argument("--selftest", action="store_true",
@@ -263,6 +267,46 @@ def main():
 
     if not args.recovery or not args.out:
         ap.error("--recovery and --out are required unless --selftest is used")
+
+    if args.mode == "aosp":
+        # Use the AOSP-built vendor_boot directly (platform fragment from
+        # prebuilt/platform + YARP recovery fragment + DTB), then re-seal it
+        # with the stock AVB hash footer parameters (salt/fingerprint/size).
+        with open(args.recovery, "rb") as fh:
+            blob = fh.read()
+        if blob[:8] != b"VNDRBOOT":
+            raise SystemExit("--mode aosp expects an AOSP vendor_boot.img")
+        raw = choose_page_aligned(blob, page)
+        vbmeta_reserve = 0
+        if avb:
+            m = re.search(r"VBMeta size:\s+(\d+) bytes", avb["info"])
+            vbmeta_reserve = int(m.group(1)) if m else 640
+        limit = stock_size - (64 if not args.skip_avb else 0) - vbmeta_reserve
+        if len(raw) > limit:
+            raise SystemExit(
+                "AOSP vendor_boot too large: logical image %d bytes exceeds limit %d "
+                "(need to free %d bytes)" % (len(raw), limit, len(raw) - limit))
+        print("mode aosp: logical image %d bytes, limit %d, free %d bytes"
+              % (len(raw), limit, limit - len(raw)))
+        tmpdir = tempfile.mkdtemp(prefix="vb_seal_")
+        try:
+            work = os.path.join(tmpdir, "vendor_boot.img")
+            with open(work, "wb") as fh:
+                fh.write(raw)
+            if avb:
+                add_avb_footer(work, avb, stock_size)
+            out_dir = os.path.dirname(os.path.abspath(args.out))
+            os.makedirs(out_dir, exist_ok=True)
+            with open(work, "rb") as fh, open(args.out, "wb") as out:
+                shutil.copyfileobj(fh, out)
+            print("wrote %s (%d bytes)" % (args.out, os.path.getsize(args.out)))
+            if avb:
+                info = run(["avbtool", "info_image", "--image", args.out])
+                digest = re.search(r"Digest:\s+([0-9a-f]+)", info)
+                print("AVB footer rebuilt, digest=%s" % (digest.group(1) if digest else "?"))
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        return 0
 
     new_rec = load_recovery_fragment(args.recovery)
     raw = stock.build_with_recovery(new_rec)
