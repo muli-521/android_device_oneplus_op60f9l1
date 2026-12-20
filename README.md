@@ -71,26 +71,11 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
 
 ## 刷入教程
 
-准备：`vendor_boot_yarp.img` 和原厂 `vbmeta.img`（`xz -dc stock/vbmeta.img.xz > vbmeta.img`，stock 文件见构建仓库 `muli-521/yarp_device_oneplus_op60f9l1`）。
-
-```
-# 1. 重启至 bootloader / fastboot 模式
-adb reboot bootloader
-
-# 2. 去除 AVB 校验
-fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
-
-# 3. 刷入 YARP 镜像
-fastboot flash vendor_boot vendor_boot_yarp.img
-
-# 4. 重启
-fastboot reboot
-
-# 5. 验证（重启进入 Recovery）
-adb reboot recovery
-```
-
-（按键进不了 bootloader 时用 `adb reboot bootloader`；在 fastbootd 里用 `fastboot reboot bootloader`。本机没有 `recovery` 分区，不要执行 `fastboot flash recovery`；不要刷 `boot`、`init_boot`、`dtbo`。）
+1.重启至bootloader/fastboot模式（adb reboot bootloader/fastboot）
+2.去除avb（fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img）
+3.刷入yarp镜像（fastboot flash vendor_boot vendor_boot_yarp.img）
+4.重启（fastboot reboot）
+5.见效（adb reboot recovery）
 
 回退原厂：
 
