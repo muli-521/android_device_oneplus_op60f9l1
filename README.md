@@ -71,11 +71,22 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
 
 ## 刷入教程
 
-1.重启至bootloader/fastboot模式（adb reboot bootloader/fastboot）
-2.去除avb（fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img）
-3.刷入yarp镜像（fastboot flash vendor_boot vendor_boot_yarp.img）
-4.重启（fastboot reboot）
-5.见效（adb reboot recovery）
+```
+1. 重启至 bootloader/fastboot 模式
+   adb reboot bootloader
+
+2. 去除 avb
+   fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
+
+3. 刷入 yarp 镜像
+   fastboot flash vendor_boot vendor_boot_yarp.img
+
+4. 重启
+   fastboot reboot
+
+5. 见效
+   adb reboot recovery
+```
 
 回退原厂：
 
