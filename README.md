@@ -69,19 +69,34 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
 
 （原厂 `vendor_boot.img.xz` 与 GitHub Actions 一键构建在仓库 `muli-521/yarp_device_oneplus_op60f9l1`。）
 
-## 刷入
+## 刷入教程
+
+准备：`vendor_boot_yarp.img` 和原厂 `vbmeta.img`（`xz -dc stock/vbmeta.img.xz > vbmeta.img`，stock 文件见构建仓库 `muli-521/yarp_device_oneplus_op60f9l1`）。
 
 ```
-fastboot flash vendor_boot_a vendor_boot_yarp.img
-fastboot reboot recovery
+# 1. 重启至 bootloader / fastboot 模式
+adb reboot bootloader
+
+# 2. 去除 AVB 校验
+fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
+
+# 3. 刷入 YARP 镜像
+fastboot flash vendor_boot vendor_boot_yarp.img
+
+# 4. 重启
+fastboot reboot
+
+# 5. 验证（重启进入 Recovery）
+adb reboot recovery
 ```
 
-（当前槽是 b 就刷 `vendor_boot_b`；本机没有 `recovery` 分区。）
+（按键进不了 bootloader 时用 `adb reboot bootloader`；在 fastbootd 里用 `fastboot reboot bootloader`。本机没有 `recovery` 分区，不要执行 `fastboot flash recovery`；不要刷 `boot`、`init_boot`、`dtbo`。）
 
 回退原厂：
 
 ```
-fastboot flash vendor_boot_a stock/vendor_boot.img
+xz -dc stock/vendor_boot.img.xz > vendor_boot_stock.img
+fastboot flash vendor_boot vendor_boot_stock.img
 ```
 
 基线版本：PLF110 16.0.8.302（Android 16，内核 6.1.157）。不要混用其它固件版本的 vendor_boot。
