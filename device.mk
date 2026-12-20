@@ -110,6 +110,23 @@ PRODUCT_PROPERTY_OVERRIDES += \
     ro.recovery.usb.vid=18D1 \
     twrp.drm.direct_scanout=false
 
+# ---------------------------------------------------------------------------
+# Keymaster / KeyMint version used for FBE metadata decryption.
+#
+# TWRP's Keymaster_Ver auto-detection searches the VINTF manifest for the
+# *HIDL* HAL "android.hardware.keymaster".  This device only exposes the AIDL
+# HAL "android.hardware.security.keymint" (v3), so detection yields an empty
+# string and metadata decryption silently fails:
+#   I:Keymaster_Ver::Unable to find vendor manifest on the device. Setting to default value.
+#   I:Keymaster_Ver::Using keymaster version '' for decryption
+#   I:Unable to decrypt metadata encryption
+# With TW_FORCE_KEYMASTER_VER := true (BoardConfig.mk) TWRP reads this
+# property instead.  "4.0" is normalised to "4.x", which selects the AIDL
+# KeyMint 3 service (android.hardware.security.keymint@3.0-service).
+# ---------------------------------------------------------------------------
+PRODUCT_PROPERTY_OVERRIDES += \
+    keymaster_ver=4.0
+
 # The stock recovery getprop reports persist.sys.locale=zh-Hans-CN and
 # persist.sys.usb.config=adb; TWRP sets sys.usb.config itself in
 # init.recovery.mt6989.rc, so do not force persist.sys.usb.config here.

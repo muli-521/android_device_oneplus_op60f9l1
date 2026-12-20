@@ -103,6 +103,14 @@ TW_INCLUDE_CRYPTO_FBE := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
 TW_USE_DMCTL := true
+# The KeyMint HAL on this device is AIDL only (android.hardware.security.keymint
+# v3).  TWRP's auto-detection (Keymaster_Ver) looks for the *HIDL* HAL name
+# "android.hardware.keymaster" in the VINTF manifest and finds nothing, so
+# keymaster_ver ends up empty and metadata decryption never starts:
+#   I:Keymaster_Ver::Using keymaster version '' for decryption
+# Force the version instead of relying on manifest auto-detection.  "4.0" is
+# normalised by TWRP to "4.x" and selects the AIDL KeyMint 3 service.
+TW_FORCE_KEYMASTER_VER := true
 
 # ------------------------------------------------------------------------ Display
 # Panel: 1080x2392, command line selects aa600_p_3_a0025_vdo_panel-synaptics-s3910

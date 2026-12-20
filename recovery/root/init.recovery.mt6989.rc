@@ -16,28 +16,34 @@ on init
     symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
 
 on fs
-    # TEE registry lives on persist.  Mount it before mcDriverDaemon starts.
-    mkdir /mnt/vendor/persist 0771 system system
-    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist noatime nosuid nodev noauto_da_alloc nodelalloc commit=1
-    mkdir /mnt/vendor/persist/mcRegistry 0771 system system
-    mkdir /mnt/vendor/persist/keybox 0771 system system
-    # init builtins take a single path per command (multiple paths are rejected).
-    chown system system /mnt/vendor/persist
-    chown system system /mnt/vendor/persist/mcRegistry
-    chown system system /mnt/vendor/persist/keybox
-    chmod 0771 /mnt/vendor/persist
-    chmod 0771 /mnt/vendor/persist/mcRegistry
-    chmod 0771 /mnt/vendor/persist/keybox
+    # NOTE: persist must NOT be mounted here.  mount_vendor.sh mounts the stock
+    # vendor partition read-only (erofs) on /mnt/vendor, which covers anything
+    # below it - including a persist mountpoint created in `on fs`.  When that
+    # happened mcDriverDaemon found no writable registry, aborted with status 6
+    # and init restarted it every 5 seconds, so the TEE never came up and the
+    # KeyMint/Gatekeeper HALs never started.
+    # The persist partition is mounted by mount_vendor.sh *after* the vendor
+    # mount, so the registry stays reachable.
 
     # Trustonic MobiCore character devices (mirrors stock vendor/etc/ueventd.rc)
     chown system system /dev/mobicore
     chmod 0600 /dev/mobicore
     chown system system /dev/mobicore-user
     chmod 0660 /dev/mobicore-user
-    chown system system /dev/t-base-tui
-    chmod 0660 /dev/t-base-tui
     chown system system /dev/teeperf
     chmod 0660 /dev/teeperf
+
+    # /dev/sec is the Trustonic secure-world communication channel.  In recovery
+    # the kernel creates it as root:root 0600, but mcDriverDaemon runs as
+    # "user system".  Without this the TEE cannot mount its secure storage:
+    #   Trustonic TEE: [STH2] WARNING Partition 1 not available
+    #   Trustonic TEE: ERROR -62 wait_mcp_notification: no answer after 10s
+    #   Trustonic TEE: ERROR Failed to mount partition 1 after 10 attempts
+    # Stock (system) ueventd sets root:system 0660 - mirror it here.  Verified on
+    # device: after this fix TEE fully initialises (rpmb_ops:drRpmbInit, DrDice,
+    # tee-android-services) and the "Partition 1 not available" errors stop.
+    chown root system /dev/sec
+    chmod 0660 /dev/sec
 
     # Touch / display debug nodes
     chown system system /dev/touch
@@ -48,9 +54,6 @@ on fs
 on property:twrp.storage.ready=1
     # TWRP's lpmapper has created the super logical partitions by now.
     start mount-vendor
-    # The bundled Trustonic stack in this ramdisk does not need /vendor, but the
-    # persist registry (mcRegistry) must be mounted (done in `on fs`).
-    start mobicore
 
 on property:ro.vendor.trustonic.ready=true
     start vendor.keymint-trustonic
@@ -63,6 +66,17 @@ on boot
 # Mount the stock vendor/odm of the running firmware under /mnt so that the
 # ramdisk's own /vendor (bundled KeyMint/Gatekeeper/mcRegistry) stays visible.
 service mount-vendor /system/bin/sh /mount_vendor.sh
+    class core
+    user root
+    group root
+    disabled
+    seclabel u:r:su:s0
+
+# Wait until the Trustonic TEE daemon is really up, then start the KeyMint and
+# Gatekeeper HALs.  A property trigger cannot be used: the daemon announces
+# readiness through the read-only "ro.vendor.trustonic.ready" property, and
+# init.svc.mobicore=running fires before DrAndroid is loaded.
+service trustonic-start /system/bin/sh /trustonic_start.sh
     class core
     user root
     group root
