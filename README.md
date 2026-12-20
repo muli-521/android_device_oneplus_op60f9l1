@@ -56,6 +56,30 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
 
 （原厂 `vendor_boot.img.xz` 与 GitHub Actions 一键构建在仓库 `muli-521/yarp_device_oneplus_op60f9l1`。）
 
+## 多内核版本：每个内核版本一份专属镜像
+
+YARP 用户态（recovery 分片）与固件版本无关，但**内核模块带 vermagic，必须与目标固件的内核完全一致**（ColorOS 15 = 6.1.115，ColorOS 16 = 6.1.157）。所以每个内核版本单独产出一份镜像，用 `--mode cross` 打包：
+
+```
+# 该版本原厂 vendor_boot：提供 modules、first-stage fstab、DTB 与 AVB 参数
+xz -dc stock/vendor_boot-16.0.8.302.img.xz > stock/vendor_boot.img
+
+python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
+  --mode cross \
+  --stock stock/vendor_boot.img \
+  --recovery out/target/product/op60f9l1/vendor_boot.img \
+  --out vendor_boot_yarp.img \
+  --out-aosp vendor_boot_yarp_aosp.img
+```
+
+`--mode cross` 会把原厂 PLATFORM 分片裁剪到「内核模块 + first-stage fstab」，再与同一次编译的 YARP recovery 分片、原厂 DTB、原厂 AVB 参数拼成 64 MiB 的 `vendor_boot.img`。
+
+新增一个内核版本时：
+
+1. 把该版本原厂 `vendor_boot.img` 压缩成 `stock/vendor_boot-<固件版本>.img.xz` 放进构建仓库；
+2. 在构建仓库 workflow 的 `VERSIONS` 列表里加一行 `<固件版本>|<内核版本>|vendor_boot-<固件版本>.img.xz`；
+3. CI 会自动多产出一份该内核版本的镜像，并发布到 `yarp-<固件版本>-<内核版本>` 预发布。
+
 ## 刷入教程
 
 ```
@@ -75,4 +99,4 @@ python3 device/oneplus/op60f9l1/tools/pack_vendor_boot.py \
    adb reboot recovery
 ```
 
-基线版本：PLF110 16.0.8.302（Android 16，内核 6.1.157）。不要混用其它固件版本的 vendor_boot。
+基线版本：PLF110 16.0.8.302（Android 16，内核 6.1.157）与 PLF110 15.0.2.104（Android 15，内核 6.1.115）。不要混用其它固件版本的 vendor_boot。

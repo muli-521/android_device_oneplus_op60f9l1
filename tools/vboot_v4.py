@@ -310,7 +310,7 @@ class VendorBoot:
             print("  " + name)
 
     # ------------------------------------------------------------------ replace recovery fragment
-    def build_with_recovery(self, new_recovery, add_if_missing=False):
+    def build_with_recovery(self, new_recovery, add_if_missing=False, platform_data=None):
         entries = []
         for e in self.ramdisk_table:
             entries.append({
@@ -334,6 +334,17 @@ class VendorBoot:
             entries.append(target)
         target["data"] = new_recovery
         target["size"] = len(new_recovery)
+
+        if platform_data is not None:
+            plat = None
+            for e in entries:
+                if e["type"] == 1:
+                    plat = e
+                    break
+            if plat is None:
+                raise SystemExit("stock vendor_boot has no type-1 PLATFORM fragment")
+            plat["data"] = platform_data
+            plat["size"] = len(platform_data)
 
         page = self.page_size
         ramdisk = bytearray()

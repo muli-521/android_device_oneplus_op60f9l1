@@ -190,16 +190,88 @@ def choose_page_aligned(raw: bytes, page: int) -> bytes:
     return raw + b"\x00" * pad
 
 
+CPIO_MAGIC = b"070701"
+
+
+def cpio_newc_filter(data: bytes, keep) -> bytes:
+    """Keep only the entries whose name satisfies keep(name); return a new cpio.
+
+    Used to shrink the stock PLATFORM fragment down to what recovery really needs
+    (kernel modules + first-stage fstab), so that a stock-firmware specific
+    platform can live next to the full YARP recovery fragment in 64 MiB.
+    """
+    out = bytearray()
+    pos = 0
+    total = len(data)
+    kept = 0
+    while pos + 110 <= total:
+        hdr = data[pos:pos + 110]
+        if hdr[:6] != CPIO_MAGIC:
+            break
+        filesize = int(hdr[6 + 6 * 8:6 + 7 * 8], 16)
+        namesize = int(hdr[6 + 11 * 8:6 + 12 * 8], 16)
+        name_off = pos + 110
+        name_raw = data[name_off:name_off + namesize]
+        name = name_raw.rstrip(b"\x00").decode("utf-8", "replace")
+        data_off = (name_off + namesize + 3) & ~3
+        content = data[data_off:data_off + filesize]
+        next_pos = (data_off + filesize + 3) & ~3
+
+        norm = name[2:] if name.startswith("./") else name
+        if name == "TRAILER!!!" or keep(norm):
+            out += hdr
+            out += name_raw
+            out += b"\x00" * ((-len(out)) % 4)
+            out += content
+            out += b"\x00" * ((-len(out)) % 4)
+            kept += 1
+        pos = next_pos
+        if name == "TRAILER!!!":
+            break
+    if not kept:
+        raise SystemExit("cpio filter kept nothing")
+    return bytes(out)
+
+
+PLATFORM_KEEP = (
+    "lib",
+    "lib/modules",
+    "first_stage_ramdisk",
+)
+
+
+def _keep_platform_entry(name: str) -> bool:
+    for prefix in PLATFORM_KEEP:
+        if name == prefix or name.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def trim_platform_fragment(fragment: bytes) -> bytes:
+    """Stock PLATFORM fragment -> modules + first-stage fstab only, lz4 legacy."""
+    raw = decompress_any(fragment)
+    filtered = cpio_newc_filter(raw, _keep_platform_entry)
+    out = lz4_legacy(filtered)
+    print("platform fragment: %d -> %d bytes (modules + first_stage only)"
+          % (len(fragment), len(out)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stock", required=True, help="stock vendor_boot.img")
     ap.add_argument("--recovery", help="TWRP recovery.img / vendor_boot.img / raw cpio fragment")
     ap.add_argument("--out", help="output vendor_boot image")
-    ap.add_argument("--mode", choices=("stock", "aosp"), default="stock",
+    ap.add_argument("--mode", choices=("stock", "aosp", "cross"), default="stock",
                     help="stock: replace recovery fragment inside stock vendor_boot; "
                          "aosp: seal the AOSP-built vendor_boot (own platform fragment + "
-                         "recovery fragment + DTB) with the stock AVB footer parameters")
+                         "recovery fragment + DTB) with the stock AVB footer parameters; "
+                         "cross: keep the target firmware's stock PLATFORM fragment "
+                         "(trimmed to modules + first-stage fstab), DTB and AVB parameters, "
+                         "but take the recovery fragment from the AOSP build -- this is how "
+                         "one YARP build serves several kernel versions")
+    ap.add_argument("--out-aosp", help="additionally write the same image without AVB footer")
     ap.add_argument("--skip-avb", action="store_true",
                     help="do not regenerate AVB footer (debug only)")
     ap.add_argument("--selftest", action="store_true",
@@ -267,6 +339,72 @@ def main():
 
     if not args.recovery or not args.out:
         ap.error("--recovery and --out are required unless --selftest is used")
+
+    if args.mode == "cross":
+        # Target firmware's stock vendor_boot provides: PLATFORM fragment (trimmed to
+        # modules + first-stage fstab), DTB, header geometry and AVB parameters.
+        # The AOSP build provides the version-independent YARP recovery fragment.
+        with open(args.recovery, "rb") as fh:
+            blob = fh.read()
+        if blob[:8] != b"VNDRBOOT":
+            raise SystemExit("--mode cross expects an AOSP-built vendor_boot.img")
+        aosp = VendorBoot(args.recovery)
+        rec = None
+        for e in aosp.ramdisk_table:
+            if e["type"] == 2 or e["name"] == "recovery":
+                rec = e["data"]
+                break
+        if rec is None:
+            raise SystemExit("AOSP vendor_boot has no type-2 recovery fragment")
+        plat = None
+        for e in stock.ramdisk_table:
+            if e["type"] == 1:
+                plat = e["data"]
+                break
+        if plat is None:
+            raise SystemExit("stock vendor_boot has no type-1 PLATFORM fragment")
+        plat_new = trim_platform_fragment(plat)
+        raw = stock.build_with_recovery(rec, platform_data=plat_new)
+        raw = choose_page_aligned(raw, page)
+
+        vbmeta_reserve = 0
+        if avb:
+            m = re.search(r"VBMeta size:\s+(\d+) bytes", avb["info"])
+            vbmeta_reserve = int(m.group(1)) if m else 640
+        limit = stock_size - (64 if not args.skip_avb else 0) - vbmeta_reserve
+        if len(raw) > limit:
+            raise SystemExit(
+                "cross image too large: logical image %d bytes exceeds limit %d "
+                "(need to free %d bytes)" % (len(raw), limit, len(raw) - limit))
+        print("mode cross: logical image %d bytes, limit %d, free %d bytes"
+              % (len(raw), limit, limit - len(raw)))
+
+        tmpdir = tempfile.mkdtemp(prefix="vb_cross_")
+        try:
+            work = os.path.join(tmpdir, "vendor_boot.img")
+            with open(work, "wb") as fh:
+                fh.write(raw)
+            if avb:
+                add_avb_footer(work, avb, stock_size)
+            else:
+                with open(work, "ab") as fh:
+                    fh.write(b"\x00" * (stock_size - len(raw)))
+            out_dir = os.path.dirname(os.path.abspath(args.out))
+            os.makedirs(out_dir, exist_ok=True)
+            shutil.copyfile(work, args.out)
+            print("wrote %s (%d bytes)" % (args.out, os.path.getsize(args.out)))
+            if args.out_aosp:
+                with open(args.out_aosp, "wb") as fh:
+                    fh.write(raw + b"\x00" * (stock_size - len(raw)))
+                print("wrote %s (%d bytes, no AVB footer)"
+                      % (args.out_aosp, os.path.getsize(args.out_aosp)))
+            if avb:
+                info = run(["avbtool", "info_image", "--image", args.out])
+                digest = re.search(r"Digest:\s+([0-9a-f]+)", info)
+                print("AVB footer rebuilt, digest=%s" % (digest.group(1) if digest else "?"))
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        return 0
 
     if args.mode == "aosp":
         # Use the AOSP-built vendor_boot directly (platform fragment from
