@@ -19,6 +19,15 @@ GPU | Immortalis-G720 MC12
 屏幕 | 6.77 英寸 2392×1080 120Hz AMOLED
 尺寸重量 | 163.6 × 76.0 × 8.2 mm，约 200g
 
+## 功能
+
+- [✓] Fastbootd（FBD）：正常
+- [✓] 显示（1080×2392，亮度可调）：正常
+- [✓] ADB / ADB sideload：正常
+- [~] 触摸（Synaptics S3910 / FocalTech FT3683G）：驱动已加载，待确认交互
+- [ ] /data 解密（Trustonic KeyMint 3 + FBE + metadata 加密）：待验证
+- [ ] MTP / USB-OTG：待验证
+
 ## 编译
 
 先同步 TWRP-Test 16.0 源码：
