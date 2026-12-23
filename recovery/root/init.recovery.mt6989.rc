@@ -16,14 +16,9 @@ on init
     symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
 
 on fs
-    # NOTE: persist must NOT be mounted here.  mount_vendor.sh mounts the stock
-    # vendor partition read-only (erofs) on /mnt/vendor, which covers anything
-    # below it - including a persist mountpoint created in `on fs`.  When that
-    # happened mcDriverDaemon found no writable registry, aborted with status 6
-    # and init restarted it every 5 seconds, so the TEE never came up and the
-    # KeyMint/Gatekeeper HALs never started.
-    # The persist partition is mounted by mount_vendor.sh *after* the vendor
-    # mount, so the registry stays reachable.
+    # persist is mounted by early_tee.sh (see `on post-fs-data` below), NOT
+    # under /mnt/vendor: /mnt/vendor is a read-only erofs mount in recovery and
+    # a persist mountpoint below it can't be created.  persist -> /mnt/persist.
 
     # Trustonic MobiCore character devices (mirrors stock vendor/etc/ueventd.rc)
     chown system system /dev/mobicore
@@ -50,6 +45,15 @@ on fs
     chmod 0660 /dev/touch
     mkdir /data/vendor/touch 0771 system system
     mkdir /data/vendor/touchconfig 0771 system system
+
+# Bring the Trustonic TEE + KeyMint/Gatekeeper HALs + keystore2 up
+# synchronously, BEFORE TWRP's recovery binary is started (on boot ->
+# class_start default).  DecryptData() runs inside TWPartitionManager::Init()
+# right after twrp.storage.ready=1, so the old async path (mount-vendor
+# triggered on that property) always lost the race and metadata decryption
+# failed at boot.
+on post-fs-data
+    exec -- /system/bin/sh /early_tee.sh
 
 on property:twrp.storage.ready=1
     # TWRP's lpmapper has created the super logical partitions by now.

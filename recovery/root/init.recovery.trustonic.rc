@@ -35,7 +35,11 @@ service mobicore /vendor/bin/mcDriverDaemon \
     class core
     user system
     group system
-    priority -20
+    # NO "priority -20" here: init's SetProcessAttributes() does setuid(system)
+    # first and setpriority() afterwards; raising priority needs CAP_SYS_NICE, so
+    # it fails ("init: cannot set attribute for mobicore: setpriority failed:
+    # Permission denied") -> LOG(FATAL) -> the forked child aborts (exit 6) and
+    # the service crash-loops forever, so the TEE never comes up.
     disabled
     # The binaries live in the recovery ramdisk rootfs (u:object_r:rootfs:s0),
     # so init cannot derive a domain from the file context.  State it explicitly;
