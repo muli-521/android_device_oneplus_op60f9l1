@@ -8,37 +8,38 @@
 # They are mounted under /mnt/... so that the ramdisk's own /vendor (which holds
 # our bundled KeyMint/Gatekeeper/mcRegistry blobs) is not shadowed.
 #
-# The super logical partitions (dm-N) are created by TWRP's lpmapper, so we wait
-# for /dev/block/dm-3 to appear before mounting.
+# The super logical partitions must be addressed by NAME.  /dev/block/mapper
+# creates vendor_a / odm_a / vendor_dlkm_a / odm_dlkm_a but dm-N numbers are
+# allocator-assigned: on this device dm-3 was my_company and dm-2 my_carrier,
+# so the old "mount dm-3 as vendor" mounted the wrong filesystems.  /mnt/vendor
+# was not the real vendor partition and /mnt/odm had no
+# bin/hw/vendor.oplus.hardware.vibrator-service (vibrator HAL couldn't start).
 #
-# PERSIST MUST NOT LIVE UNDER /mnt/vendor:
-#   /mnt/vendor is an erofs (read-only) mount, so a mountpoint below it cannot
-#   be created and the persist partition cannot be mounted there at all.
-#   mcDriverDaemon was therefore started with --P1 /mnt/vendor/persist/mcRegistry,
-#   a path that never existed, so it aborted with status 6 and init restarted it
-#   every five seconds.  The TEE never came up, the KeyMint/Gatekeeper HALs
-#   never started, and FBE metadata decryption was impossible.
-#   Persist is mounted at /mnt/persist instead and the daemon is pointed there.
+# persist: /mnt/vendor is an erofs read-only mount, so a persist mountpoint
+# cannot be created below it; the persist partition is mounted at /mnt/persist
+# (mcDriverDaemon --P1 /mnt/persist/mcRegistry).  Some stock components still
+# look for /mnt/vendor/persist (e.g. the Trustonic KeyMint HAL reads
+# /mnt/vendor/persist/keybox/...), so afterwards /mnt/vendor gets a tmpfs-
+# backed overlayfs upper layer where the persist dir exists, bind-mounted to
+# /mnt/persist.
 
 i=0
-while [ ! -e /dev/block/dm-3 ] && [ "$i" -lt 120 ]; do
+while [ ! -e /dev/block/by-name/vendor ] && [ "$i" -lt 120 ]; do
     sleep 1
     i=$((i + 1))
 done
 
 mkdir -p /mnt/vendor /mnt/odm /mnt/vendor_dlkm /mnt/odm_dlkm 2>/dev/null
 
-mount -t erofs /dev/block/dm-3 /mnt/vendor 2>/dev/null
-mount -t erofs /dev/block/dm-2 /mnt/odm 2>/dev/null
-mount -t erofs /dev/block/dm-7 /mnt/vendor_dlkm 2>/dev/null
-mount -t erofs /dev/block/dm-8 /mnt/odm_dlkm 2>/dev/null
+mount -t erofs /dev/block/by-name/vendor /mnt/vendor 2>/dev/null
+mount -t erofs /dev/block/by-name/odm /mnt/odm 2>/dev/null
+mount -t erofs /dev/block/by-name/vendor_dlkm /mnt/vendor_dlkm 2>/dev/null
+mount -t erofs /dev/block/by-name/odm_dlkm /mnt/odm_dlkm 2>/dev/null
 
-# Trustonic registry + keybox live on the persist partition.  Mount it outside
-# of /mnt/vendor so the read-only erofs mount does not shadow it.
+# Trustonic registry + keybox live on the persist partition.
 mkdir -p /mnt/persist 2>/dev/null
-mount -t ext4 /dev/block/by-name/persist /mnt/persist 2>/dev/null
-mkdir -p /mnt/persist/mcRegistry 2>/dev/null
-mkdir -p /mnt/persist/keybox 2>/dev/null
+grep -q ' /mnt/persist ' /proc/mounts || mount -t ext4 /dev/block/by-name/persist /mnt/persist 2>/dev/null
+mkdir -p /mnt/persist/mcRegistry /mnt/persist/keybox 2>/dev/null
 chown system:system /mnt/persist 2>/dev/null
 chown system:system /mnt/persist/mcRegistry 2>/dev/null
 chown system:system /mnt/persist/keybox 2>/dev/null
@@ -46,11 +47,24 @@ chmod 0771 /mnt/persist 2>/dev/null
 chmod 0771 /mnt/persist/mcRegistry 2>/dev/null
 chmod 0771 /mnt/persist/keybox 2>/dev/null
 
+# Make /mnt/vendor/persist available for stock components that hardcode it.
+if [ -d /mnt/vendor ] && [ ! -d /mnt/vendor/persist ]; then
+    mkdir -p /tmp/vendor-ovl/upper /tmp/vendor-ovl/work 2>/dev/null
+    if mount -t overlay overlay \
+        -o lowerdir=/mnt/vendor,upperdir=/tmp/vendor-ovl/upper,workdir=/tmp/vendor-ovl/work \
+        /mnt/vendor 2>/dev/null; then
+        mkdir -p /mnt/vendor/persist 2>/dev/null
+    fi
+fi
+if [ -d /mnt/vendor/persist ]; then
+    mount --bind /mnt/persist /mnt/vendor/persist 2>/dev/null
+fi
+
 echo "mount_vendor: vendor=$( [ -d /mnt/vendor/bin ] && echo ok || echo fail ) odm=$( [ -d /mnt/odm/bin ] && echo ok || echo fail ) persist=$( [ -d /mnt/persist/mcRegistry ] && echo ok || echo fail )"
 
-# Start the Trustonic TEE daemon now that its registry is reachable.
+# Start the Trustonic TEE daemon now that its registry is reachable (no-op if
+# early_tee.sh already started it before recovery).
 setprop ctl.start mobicore
-# ...and wait for it to be genuinely up before the key HALs are started.
 setprop ctl.start trustonic-start
 
 # The vibrator HAL needs the odm side; start it once odm is there.

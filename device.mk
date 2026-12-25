@@ -127,6 +127,19 @@ PRODUCT_PROPERTY_OVERRIDES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     keymaster_ver=4.0
 
+# Trustonic KeyMint HAL (HAL_Configure) reads these three props to build the
+# KeyMint VersionInfo passed to the TA:
+#   ro.build.version.release / ro.build.version.security_patch /
+#   ro.vendor.build.security_patch
+# Recovery's prop.default has the first two, but ro.vendor.build.security_patch
+# comes from the vendor build.prop which TWRP does not load, so it was empty.
+# HAL_Configure() then failed ("Failed to read version info.") -> the HAL never
+# opened its TEE session -> every keystore2 operation (including the metadata
+# decrypt createOperation) failed with SECURE_HW_COMMUNICATION_FAILED (-49).
+# Value is the stock vendor's own ro.vendor.build.security_patch (16.0.8.302).
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.vendor.build.security_patch=2026-06-01
+
 # The stock recovery getprop reports persist.sys.locale=zh-Hans-CN and
 # persist.sys.usb.config=adb; TWRP sets sys.usb.config itself in
 # init.recovery.mt6989.rc, so do not force persist.sys.usb.config here.

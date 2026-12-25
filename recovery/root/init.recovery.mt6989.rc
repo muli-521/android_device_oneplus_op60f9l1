@@ -53,7 +53,13 @@ on fs
 # triggered on that property) always lost the race and metadata decryption
 # failed at boot.
 on post-fs-data
-    exec -- /system/bin/sh /early_tee.sh
+    # NOTE: `exec` must carry an explicit seclabel.  Without one init calls
+    # ComputeContextFromExecutable() on /system/bin/sh and refuses to fork when
+    # the filesystem label yields no domain transition from init ("File ... has
+    # incorrect label or no domain transition ... this error shows up even in
+    # permissive mode").  The old `exec -- ...` silently never ran, which is why
+    # /tmp/early_tee.log never appeared and TEE/KeyMint came up too late.
+    exec u:r:su:s0 -- /system/bin/sh /early_tee.sh
 
 on property:twrp.storage.ready=1
     # TWRP's lpmapper has created the super logical partitions by now.
@@ -74,6 +80,9 @@ service mount-vendor /system/bin/sh /mount_vendor.sh
     user root
     group root
     disabled
+    # oneshot: without it init restarts the script every time it exits (~5 s),
+    # which re-ran mount_vendor.sh constantly and stacked duplicate mounts.
+    oneshot
     seclabel u:r:su:s0
 
 # Wait until the Trustonic TEE daemon is really up, then start the KeyMint and
@@ -85,6 +94,7 @@ service trustonic-start /system/bin/sh /trustonic_start.sh
     user root
     group root
     disabled
+    oneshot
     seclabel u:r:su:s0
 
 # Stock AIDL vibrator HAL (from /odm).  Needs the framework and device VINTF
