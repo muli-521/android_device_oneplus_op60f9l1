@@ -127,6 +127,25 @@ PRODUCT_PROPERTY_OVERRIDES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     keymaster_ver=4.0
 
+# KeyMint key-blob upgrade:
+# The metadata-encryption key blob in /metadata/vold/metadata_encryption/key
+# is bound to the KeyMint VersionInfo it was created/last-upgraded with:
+#   os_version = ro.build.version.release, os_patchlevel =
+#   ro.build.version.security_patch, vendor_patchlevel =
+#   ro.vendor.build.security_patch (Trustonic HAL reads exactly these three).
+# TWRP's build sets ro.build.version.security_patch=2025-06-05 (build system
+# PLATFORM_SECURITY_PATCH) while the stock 16.0.8.302 system reports
+# 2026-06-01.  A mismatch makes keystore2 begin() return KEY_REQUIRES_UPGRADE
+# and then upgradeKey() fails with INVALID_ARGUMENT (cannot rebind the blob
+# to a lower patch level) -> "decryptWithKeystoreKey failed" -> metadata not
+# decrypted.  Overriding the prop to the stock system value makes the
+# VersionInfo match and begin() succeeds directly.
+# (This prop is generated in the system build.prop; our override lives in the
+# vendor build.prop which is merged AFTER it in /prop.default, and init's
+# property loader lets the later value win - see PropertyLoadBootDefaults.)
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.build.version.security_patch=2026-06-01
+
 # Trustonic KeyMint HAL (HAL_Configure) reads these three props to build the
 # KeyMint VersionInfo passed to the TA:
 #   ro.build.version.release / ro.build.version.security_patch /
