@@ -8,20 +8,27 @@
  * input force-feedback device / Oplus sysfs attributes and logs
  * "vibrator device is unknown"), so TWRP's vib->on() calls are no-ops.
  *
- * This daemon watches the touchscreen event device and emits a short pulse
- * whenever a finger goes down, which reproduces the tap feedback users expect.
+ * This daemon watches the touchscreen event device and emits a pulse whenever
+ * a finger goes down, which reproduces the tap feedback users expect.
+ * The motor is a plain ERM driven through a regulator, so it needs a longer
+ * pulse (~100 ms) to spin up and be perceived; the pulse length can be tuned
+ * at runtime by writing milliseconds to /tmp/vibrator_touchd_ms.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #define LED_BRIGHTNESS "/sys/class/leds/vibrator/brightness"
-#define PULSE_MS 30
+#define PULSE_FILE "/tmp/vibrator_touchd_ms"
+#define DEFAULT_PULSE_MS 100
+#define DEBOUNCE_MS 60
 
 static void write_str(const char* path, const char* s) {
     int fd = open(path, O_WRONLY | O_CLOEXEC);
@@ -31,10 +38,29 @@ static void write_str(const char* path, const char* s) {
     close(fd);
 }
 
+static int get_pulse_ms(void) {
+    int fd = open(PULSE_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return DEFAULT_PULSE_MS;
+    char buf[16] = {0};
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return DEFAULT_PULSE_MS;
+    int v = atoi(buf);
+    if (v < 10) return DEFAULT_PULSE_MS;
+    if (v > 1000) v = 1000;
+    return v;
+}
+
 static void vibe_pulse(int ms) {
     write_str(LED_BRIGHTNESS, "100\n");
     usleep(ms * 1000);
     write_str(LED_BRIGHTNESS, "0\n");
+}
+
+static long long now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
 static int find_touch_fd(int* out_index) {
@@ -57,6 +83,7 @@ static int find_touch_fd(int* out_index) {
 }
 
 int main(void) {
+    long long last_pulse = 0;
     for (;;) {
         int idx = -1;
         int fd = find_touch_fd(&idx);
@@ -72,7 +99,11 @@ int main(void) {
                 break;
             }
             if (ev.type == EV_KEY && ev.code == BTN_TOUCH && ev.value == 1) {
-                vibe_pulse(PULSE_MS);
+                long long t = now_ms();
+                if (t - last_pulse >= DEBOUNCE_MS) {
+                    last_pulse = t;
+                    vibe_pulse(get_pulse_ms());
+                }
             }
         }
         close(fd);
