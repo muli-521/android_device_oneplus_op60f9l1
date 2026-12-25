@@ -137,8 +137,12 @@ PRODUCT_PROPERTY_OVERRIDES += \
 # opened its TEE session -> every keystore2 operation (including the metadata
 # decrypt createOperation) failed with SECURE_HW_COMMUNICATION_FAILED (-49).
 # Value is the stock vendor's own ro.vendor.build.security_patch (16.0.8.302).
-PRODUCT_PROPERTY_OVERRIDES += \
-    ro.vendor.build.security_patch=2026-06-01
+# NOTE: do NOT add this through PRODUCT_PROPERTY_OVERRIDES.  The build system
+# already emits "ro.vendor.build.security_patch=$(VENDOR_SECURITY_PATCH)" into
+# vendor/build.prop (core/sysprop_config.mk); with VENDOR_SECURITY_PATCH empty
+# that is an empty assignment, and a second one here makes post_process_props
+# abort with "found duplicate sysprop assignments".  The value is therefore set
+# via VENDOR_SECURITY_PATCH in BoardConfig.mk instead.
 
 # The stock recovery getprop reports persist.sys.locale=zh-Hans-CN and
 # persist.sys.usb.config=adb; TWRP sets sys.usb.config itself in

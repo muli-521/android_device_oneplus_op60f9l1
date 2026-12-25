@@ -30,6 +30,14 @@ TARGET_CPU_VARIANT_RUNTIME := generic
 TARGET_BOARD_PLATFORM := mt6989
 TARGET_BOOTLOADER_BOARD_NAME := mt6989
 BOARD_SHIPPING_API_LEVEL := 202404
+
+# Trustonic KeyMint HAL (HAL_Configure) requires ro.vendor.build.security_patch
+# (see device.mk).  This variable is what build/make/core/sysprop_config.mk
+# expands into that property; TWRP leaves it empty, which produced
+# "ro.vendor.build.security_patch=" in vendor/build.prop.  With it set here the
+# property is emitted once with the stock vendor value (16.0.8.302's own
+# ro.vendor.build.security_patch = 2026-06-01) instead of duplicating.
+VENDOR_SECURITY_PATCH := 2026-06-01
 TARGET_NO_BOOTLOADER := true
 TARGET_COPY_OUT_VENDOR := vendor
 TARGET_COPY_OUT_ODM := odm
