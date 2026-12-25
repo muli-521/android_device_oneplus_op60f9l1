@@ -69,3 +69,7 @@ setprop ctl.start trustonic-start
 
 # The vibrator HAL needs the odm side; start it once odm is there.
 setprop ctl.start vendor.oplus.vibrator
+# Tap feedback: the stock Oplus HAL cannot drive the regulator-vibrator LED
+# device ("vibrator device is unknown"), so our tiny daemon pulses
+# /sys/class/leds/vibrator/brightness on touchscreen finger-down events.
+setprop ctl.start vibrator_touchd

@@ -146,6 +146,10 @@ PRODUCT_PROPERTY_OVERRIDES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.build.version.security_patch=2026-06-01
 
+# Touch-driven haptics daemon (see vibrator/vibrator_touchd.c).
+PRODUCT_PACKAGES += \
+    vibrator_touchd
+
 # Trustonic KeyMint HAL (HAL_Configure) reads these three props to build the
 # KeyMint VersionInfo passed to the TA:
 #   ro.build.version.release / ro.build.version.security_patch /

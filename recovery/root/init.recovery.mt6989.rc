@@ -108,3 +108,14 @@ service vendor.oplus.vibrator /mnt/odm/bin/hw/vendor.oplus.hardware.vibrator-ser
     setenv ENV_RICHTAP_CONFIG_PATH /mnt/odm/etc/aac_richtap.config
     disabled
     seclabel u:r:su:s0
+
+# Touch-driven vibration helper (regulator-vibrator LED class device).
+# The stock Oplus AIDL vibrator HAL cannot drive this hardware in recovery
+# ("vibrator device is unknown"), so this daemon pulses
+# /sys/class/leds/vibrator/brightness on finger-down events.
+service vibrator_touchd /system/bin/vibrator_touchd
+    class late_start
+    user root
+    group root input
+    disabled
+    seclabel u:r:su:s0

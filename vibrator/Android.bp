@@ -1,0 +1,9 @@
+// Touch-driven haptics helper for the regulator-vibrator LED device.
+// Built as a normal platform binary (installed to /system/bin) and pulled into
+// the recovery ramdisk through TARGET_RECOVERY_DEVICE_MODULES (BoardConfig.mk).
+cc_binary {
+    name: "vibrator_touchd",
+    srcs: ["vibrator_touchd.c"],
+    cflags: ["-Wall", "-Werror", "-O2"],
+    recovery: true,
+}

@@ -170,6 +170,9 @@ TW_RECOVERY_ADDITIONAL_RELINK_LIBRARY_FILES += \
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
 TARGET_RECOVERY_DEVICE_DIRS += $(DEVICE_PATH)
 TARGET_OTA_ASSERT_DEVICE := PLF110,OP60F9L1,op60f9l1,subaru,ossi
+# Touch-driven haptics daemon (regulator-vibrator LED device).  See
+# vibrator/vibrator_touchd.c; installed to /system/bin in the recovery ramdisk.
+TARGET_RECOVERY_DEVICE_MODULES += vibrator_touchd
 
 # ------------------------------------------------------------------- Workarounds
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
