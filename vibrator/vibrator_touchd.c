@@ -10,9 +10,25 @@
  *
  * This daemon watches the touchscreen event device and emits a pulse whenever
  * a finger goes down, which reproduces the tap feedback users expect.
- * The motor is a plain ERM driven through a regulator, so it needs a longer
- * pulse (~100 ms) to spin up and be perceived; the pulse length can be tuned
- * at runtime by writing milliseconds to /tmp/vibrator_touchd_ms.
+ *
+ * The motor is a plain ERM driven through a regulator: it needs roughly
+ * 150 ms of drive to spin up and be felt (30/100 ms pulses are not felt).
+ *
+ * Settings integration: TWRP's Settings -> vibration sliders store
+ * "tw_button_vibrate" (button/keyboard/action durations, and the
+ * "tw_disable_haptics" flag) in /mnt/vendor/persist/TWRP/.twrp_settings
+ * (InfoManager binary format: optional u32 file version 0x00010010, then
+ * records of [u16 len][name incl NUL][u16 len][value incl NUL]).  Because the
+ * TWRP vibrator calls themselves only reach the broken Oplus HAL, this daemon
+ * reads that file on every touch:
+ *   - tw_disable_haptics != 0        -> no vibration
+ *   - tw_button_vibrate == 0         -> no vibration
+ *   - tw_button_vibrate == N (1..300)-> pulse = N + 70 ms (so the default
+ *                                       slider value 80 gives 150 ms, a
+ *                                       duration that is actually felt)
+ *   - no file / no key               -> 150 ms
+ * A debug override still exists: /tmp/vibrator_touchd_ms (milliseconds,
+ * highest priority; 0 disables).
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -27,7 +43,11 @@
 
 #define LED_BRIGHTNESS "/sys/class/leds/vibrator/brightness"
 #define PULSE_FILE "/tmp/vibrator_touchd_ms"
-#define DEFAULT_PULSE_MS 100
+#define SETTINGS_FILE "/mnt/vendor/persist/TWRP/.twrp_settings"
+#define SETTINGS_VERSION 0x00010010u
+#define DEFAULT_PULSE_MS 150
+#define SETTINGS_OFFSET_MS 70
+#define MAX_PULSE_MS 600
 #define DEBOUNCE_MS 60
 
 static void write_str(const char* path, const char* s) {
@@ -38,20 +58,89 @@ static void write_str(const char* path, const char* s) {
     close(fd);
 }
 
-static int get_pulse_ms(void) {
+/* Returns 1 if a debug override is present, with *ms set (0 = off). */
+static int read_debug_override(int* ms) {
     int fd = open(PULSE_FILE, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return DEFAULT_PULSE_MS;
+    if (fd < 0) return 0;
     char buf[16] = {0};
     ssize_t n = read(fd, buf, sizeof(buf) - 1);
     close(fd);
-    if (n <= 0) return DEFAULT_PULSE_MS;
+    if (n <= 0) return 0;
     int v = atoi(buf);
-    if (v < 10) return DEFAULT_PULSE_MS;
+    if (v < 0) v = 0;
     if (v > 1000) v = 1000;
-    return v;
+    *ms = v;
+    return 1;
+}
+
+/* Parse TWRP's InfoManager settings file.  Returns pulse ms (0 = off), or
+ * -1 when the file/key is absent and the built-in default should be used. */
+static int read_twrp_settings_ms(void) {
+    int fd = open(SETTINGS_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    char buf[65536];
+    ssize_t total = 0;
+    for (;;) {
+        ssize_t n = read(fd, buf + total, sizeof(buf) - 1 - (size_t)total);
+        if (n <= 0) break;
+        total += n;
+        if (total >= (ssize_t)sizeof(buf) - 1) break;
+    }
+    close(fd);
+    if (total <= 4) return -1;
+
+    const unsigned char* p = (const unsigned char*)buf;
+    const unsigned char* end = p + total;
+    unsigned int ver = 0;
+    memcpy(&ver, p, sizeof(ver));
+    if (ver == SETTINGS_VERSION) p += sizeof(ver);
+
+    int disabled = 0;
+    int button_ms = -1;
+    while (end - p >= 2) {
+        unsigned short len;
+        memcpy(&len, p, 2);
+        p += 2;
+        if (len == 0 || len > 512 || p + len > end) break;
+        char name[512];
+        memcpy(name, p, len);
+        name[len - 1] = '\0';
+        p += len;
+        if (end - p < 2) break;
+        unsigned short vlen;
+        memcpy(&vlen, p, 2);
+        p += 2;
+        if (vlen == 0 || vlen > 512 || p + vlen > end) break;
+        char value[512];
+        memcpy(value, p, vlen);
+        value[vlen - 1] = '\0';
+        p += vlen;
+        if (strcmp(name, "tw_button_vibrate") == 0) {
+            button_ms = atoi(value);
+        } else if (strcmp(name, "tw_disable_haptics") == 0) {
+            if (atoi(value) != 0 || strcasecmp(value, "true") == 0) disabled = 1;
+        }
+    }
+    if (disabled) return 0;
+    if (button_ms < 0) return -1;
+    if (button_ms == 0) return 0;
+    int ms = button_ms + SETTINGS_OFFSET_MS;
+    if (ms < 20) ms = 20;
+    if (ms > MAX_PULSE_MS) ms = MAX_PULSE_MS;
+    return ms;
+}
+
+/* Returns 0 when vibration is disabled. */
+static int get_pulse_ms(void) {
+    int v = 0;
+    if (read_debug_override(&v)) return v;
+    int s = read_twrp_settings_ms();
+    if (s >= 0) return s;
+    return DEFAULT_PULSE_MS;
 }
 
 static void vibe_pulse(int ms) {
+    if (ms <= 0) return;
     write_str(LED_BRIGHTNESS, "100\n");
     usleep(ms * 1000);
     write_str(LED_BRIGHTNESS, "0\n");
@@ -101,8 +190,11 @@ int main(void) {
             if (ev.type == EV_KEY && ev.code == BTN_TOUCH && ev.value == 1) {
                 long long t = now_ms();
                 if (t - last_pulse >= DEBOUNCE_MS) {
-                    last_pulse = t;
-                    vibe_pulse(get_pulse_ms());
+                    int ms = get_pulse_ms();
+                    if (ms > 0) {
+                        last_pulse = t;
+                        vibe_pulse(ms);
+                    }
                 }
             }
         }
