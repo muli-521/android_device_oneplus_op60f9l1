@@ -5,6 +5,8 @@
 
 本设备树用于构建 **YARP**（Yet Another Recovery Project，即 TWRP-Test 的 `twrp-16.0` 分支 + LVGL GUI2 界面），并以 recovery 分片的形式打包进原厂 `vendor_boot.img`。
 
+> **注意：本设备树仅适合编译 Recovery（YARP/TWRP）。** 它只产出 `vendor_boot` 里的 recovery 分片，不含完整 ROM 编译所需的内核源码、vendor 二进制与完整 sepolicy，不能用于编译完整系统镜像。
+
 ## 设备规格
 
 项目 | 参数
