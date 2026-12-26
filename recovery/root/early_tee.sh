@@ -58,6 +58,60 @@ while [ "$i" -lt 30 ]; do
 done
 echo "early_tee: waited ${i}s for mobicore, stable=${stable}, svc=$(getprop init.svc.mobicore)"
 
+# 2b) Dynamic KeyMint VersionInfo (BEFORE the KeyMint HAL starts).
+#
+# The /metadata keyblob is bound to:
+#   os_version        = ro.build.version.release
+#   os_patchlevel     = ro.build.version.security_patch
+#   vendor_patchlevel = ro.vendor.build.security_patch
+# and each OTA bumps them (16.0.8.302 -> 2026-06-01, 16.0.9 -> 2026-07-01,
+# 16.1 -> 2026-08-01).  HAL_Configure reads these props once when the KeyMint
+# HAL process starts; a stale value makes keystore2 begin() return
+# KEY_REQUIRES_UPGRADE and metadata decryption fails.
+#
+# This runs in post-fs-data, BEFORE TWRP has mapped the super logical
+# partitions, so map the active slot's system/vendor ourselves with lptools,
+# read their build.prop, unmount/unmap again (leaving the mapper clean for
+# TWRP), then override the recovery props with resetprop.  Overriding here
+# (instead of only in trustonic_start.sh, which runs after TWRP sets
+# twrp.storage.ready) is what makes the HAL pick the fresh values up: by then
+# keymint-trustonic is already running with the old VersionInfo.
+dyn_slot="$(getprop ro.boot.slot_suffix)"
+dyn_sys_mnt=/tmp/dyn_sys
+dyn_ven_mnt=/tmp/dyn_ven
+dyn_release=""
+dyn_sys_patch=""
+dyn_ven_patch=""
+for _p in "system${dyn_slot}" "vendor${dyn_slot}"; do
+    lptools map "$_p" >/dev/null 2>&1
+done
+mkdir -p "$dyn_sys_mnt" "$dyn_ven_mnt" 2>/dev/null
+if [ -e "/dev/block/mapper/system${dyn_slot}" ] && \
+   mount -t erofs -o ro "/dev/block/mapper/system${dyn_slot}" "$dyn_sys_mnt" 2>/dev/null; then
+    dyn_release="$(grep -m1 '^ro.build.version.release=' "$dyn_sys_mnt/system/build.prop" 2>/dev/null | cut -d= -f2)"
+    dyn_sys_patch="$(grep -m1 '^ro.build.version.security_patch=' "$dyn_sys_mnt/system/build.prop" 2>/dev/null | cut -d= -f2)"
+    umount "$dyn_sys_mnt" 2>/dev/null
+fi
+if [ -e "/dev/block/mapper/vendor${dyn_slot}" ] && \
+   mount -t erofs -o ro "/dev/block/mapper/vendor${dyn_slot}" "$dyn_ven_mnt" 2>/dev/null; then
+    dyn_ven_patch="$(grep -m1 '^ro.vendor.build.security_patch=' "$dyn_ven_mnt/build.prop" 2>/dev/null | cut -d= -f2)"
+    umount "$dyn_ven_mnt" 2>/dev/null
+fi
+rmdir "$dyn_sys_mnt" "$dyn_ven_mnt" 2>/dev/null
+lptools unmap "system${dyn_slot}" >/dev/null 2>&1
+lptools unmap "vendor${dyn_slot}" >/dev/null 2>&1
+if [ -n "$dyn_release" ]; then
+    resetprop ro.build.version.release "$dyn_release" 2>/dev/null
+    resetprop ro.build.version.release_or_codename "$dyn_release" 2>/dev/null
+fi
+if [ -n "$dyn_sys_patch" ]; then
+    resetprop ro.build.version.security_patch "$dyn_sys_patch" 2>/dev/null
+fi
+if [ -n "$dyn_ven_patch" ]; then
+    resetprop ro.vendor.build.security_patch "$dyn_ven_patch" 2>/dev/null
+fi
+echo "early_tee: dynamic version info: release=${dyn_release:-<keep>} system_patch=${dyn_sys_patch:-<keep>} vendor_patch=${dyn_ven_patch:-<keep>}"
+
 # 3) KeyMint / Gatekeeper HALs
 setprop ctl.start vendor.keymint-trustonic
 setprop ctl.start vendor.gatekeeper-default
