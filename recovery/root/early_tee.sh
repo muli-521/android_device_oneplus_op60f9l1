@@ -82,6 +82,7 @@ dyn_ven_mnt=/tmp/dyn_ven
 dyn_release=""
 dyn_sys_patch=""
 dyn_ven_patch=""
+mkdir -p /dev/block/mapper 2>/dev/null
 for _p in "system${dyn_slot}" "vendor${dyn_slot}"; do
     lptools map "$_p" >/dev/null 2>&1
 done
