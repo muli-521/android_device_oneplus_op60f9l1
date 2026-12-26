@@ -134,8 +134,9 @@ PRODUCT_PROPERTY_OVERRIDES += \
 #   ro.build.version.security_patch, vendor_patchlevel =
 #   ro.vendor.build.security_patch (Trustonic HAL reads exactly these three).
 # TWRP's build sets ro.build.version.security_patch=2025-06-05 (build system
-# PLATFORM_SECURITY_PATCH) while the stock 16.0.8.302 system reports
-# 2026-06-01.  A mismatch makes keystore2 begin() return KEY_REQUIRES_UPGRADE
+# PLATFORM_SECURITY_PATCH) while the stock system reports its own patch date
+# (16.0.9: 2026-07-01; 16.0.8.302: 2026-06-01).
+# A mismatch makes keystore2 begin() return KEY_REQUIRES_UPGRADE
 # and then upgradeKey() fails with INVALID_ARGUMENT (cannot rebind the blob
 # to a lower patch level) -> "decryptWithKeystoreKey failed" -> metadata not
 # decrypted.  Overriding the prop to the stock system value makes the
@@ -144,7 +145,7 @@ PRODUCT_PROPERTY_OVERRIDES += \
 # vendor build.prop which is merged AFTER it in /prop.default, and init's
 # property loader lets the later value win - see PropertyLoadBootDefaults.)
 PRODUCT_PROPERTY_OVERRIDES += \
-    ro.build.version.security_patch=2026-06-01
+    ro.build.version.security_patch=2026-07-01
 
 # Touch-driven haptics daemon (see vibrator/vibrator_touchd.c).
 PRODUCT_PACKAGES += \
@@ -159,7 +160,8 @@ PRODUCT_PACKAGES += \
 # HAL_Configure() then failed ("Failed to read version info.") -> the HAL never
 # opened its TEE session -> every keystore2 operation (including the metadata
 # decrypt createOperation) failed with SECURE_HW_COMMUNICATION_FAILED (-49).
-# Value is the stock vendor's own ro.vendor.build.security_patch (16.0.8.302).
+# Value is the stock vendor's own ro.vendor.build.security_patch (16.0.9:
+# 2026-07-01; 16.0.8.302 was 2026-06-01).
 # NOTE: do NOT add this through PRODUCT_PROPERTY_OVERRIDES.  The build system
 # already emits "ro.vendor.build.security_patch=$(VENDOR_SECURITY_PATCH)" into
 # vendor/build.prop (core/sysprop_config.mk); with VENDOR_SECURITY_PATCH empty

@@ -35,9 +35,10 @@ BOARD_SHIPPING_API_LEVEL := 202404
 # (see device.mk).  This variable is what build/make/core/sysprop_config.mk
 # expands into that property; TWRP leaves it empty, which produced
 # "ro.vendor.build.security_patch=" in vendor/build.prop.  With it set here the
-# property is emitted once with the stock vendor value (16.0.8.302's own
-# ro.vendor.build.security_patch = 2026-06-01) instead of duplicating.
-VENDOR_SECURITY_PATCH := 2026-06-01
+# property is emitted once with the stock vendor value (16.0.9's own
+# ro.vendor.build.security_patch = 2026-07-01; 16.0.8.302 was 2026-06-01)
+# instead of duplicating.
+VENDOR_SECURITY_PATCH := 2026-07-01
 TARGET_NO_BOOTLOADER := true
 TARGET_COPY_OUT_VENDOR := vendor
 TARGET_COPY_OUT_ODM := odm
