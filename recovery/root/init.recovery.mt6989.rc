@@ -66,14 +66,20 @@ on property:twrp.storage.ready=1
     start mount-vendor
 
 # NOTE: do NOT start the KeyMint/Gatekeeper HALs from
-# "ro.vendor.trustonic.ready=true".  That prop flips while early_tee.sh is
-# still waiting for mcDriverDaemon, i.e. BEFORE early_tee.sh overrides the
-# dynamic KeyMint VersionInfo props (release / security_patch /
-# vendor.security_patch); HAL_Configure reads those once at process start, so
-# an early start would pin the stale build-time values and metadata decryption
-# would fail ("Unable to decrypt metadata encryption") whenever an OTA bumps
-# the patch date.  early_tee.sh starts the HALs itself right after the
-# override; trustonic_start.sh remains only as the late fallback.
+# "ro.vendor.trustonic.ready=true".  That prop flips before the dynamic
+# KeyMint VersionInfo props (release / security_patch / vendor.security_patch)
+# are overridden; HAL_Configure reads those once at process start, so an early
+# start pins stale build-time values and metadata decryption fails whenever an
+# OTA bumps the patch date (16.0.9 -> 2026-07-01, 16.1 -> 2026-08-01,
+# ColorOS 17 -> 2026-09-01).  Flow now:
+#   * early_tee.sh (post-fs-data, sync): mounts persist + brings up
+#     mcDriverDaemon only (no KeyMint HAL / keystore2);
+#   * trustonic_start.sh (below, started by mount_vendor.sh once
+#     twrp.storage.ready=1): reads the installed system/vendor patch levels,
+#     resetprops them, starts KeyMint/Gatekeeper + keystore2 and waits until
+#     they run, then sets sys.op60f9l1.tee_ready=1;
+#   * TWRP patch (patch_twrp.py) waits for sys.op60f9l1.tee_ready=1 right
+#     before DecryptData(), so the start is synchronous with decryption.
 
 on boot
     # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
@@ -154,10 +160,11 @@ service mount-vendor /system/bin/sh /mount_vendor.sh
     oneshot
     seclabel u:r:su:s0
 
-# Wait until the Trustonic TEE daemon is really up, then start the KeyMint and
-# Gatekeeper HALs.  A property trigger cannot be used: the daemon announces
-# readiness through the read-only "ro.vendor.trustonic.ready" property, and
-# init.svc.mobicore=running fires before DrAndroid is loaded.
+# Override the dynamic KeyMint VersionInfo props (release / security_patch /
+# vendor.security_patch read from the installed system/vendor), then start
+# vendor.keymint-trustonic + gatekeeper + keystore2 and wait until they run.
+# Started by mount_vendor.sh on twrp.storage.ready=1; TWRP's patch
+# (patch_twrp.py) blocks before DecryptData() until sys.op60f9l1.tee_ready=1.
 service trustonic-start /system/bin/sh /trustonic_start.sh
     class core
     user root
