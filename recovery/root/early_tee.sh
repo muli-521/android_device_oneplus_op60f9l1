@@ -1,9 +1,9 @@
 #!/system/bin/sh
-# Early Trustonic TEE + KeyMint + Gatekeeper + keystore2 bring-up.
+# Early Trustonic TEE bring-up.
 #
 # Why this exists (timing):
-#   TWRP's TWPartitionManager::Init() sets twrp.storage.ready=1 and then calls
-#   DecryptData() a few lines later (partitionmanager.cpp).   DecryptData() does
+#   TWRP's TWPartitionManager::Init() sets twrp.storage.ready=1 and calls
+#   DecryptData() a few lines later (partitionmanager.cpp).  DecryptData() does
 #   the FBE metadata decryption (dm-default-key) via
 #   android::vold::fscrypt_mount_metadata_encrypted(), which needs keystore2 ->
 #   AIDL KeyMint HAL (vendor.keymint-trustonic) -> Trustonic TEE (mcDriverDaemon)
@@ -13,7 +13,22 @@
 #   and the UI later reports "凭据不正确" whatever password you enter.
 #
 #   So this script is exec'd (synchronous, blocking init) from `on post-fs-data`,
-#   i.e. before `on boot` -> class_start default starts the recovery binary.
+#   i.e. before `on boot` -> class_start default starts the recovery binary, and
+#   brings up persist + the TEE daemon.
+#
+#   It deliberately does NOT start the KeyMint/Gatekeeper HALs or keystore2:
+#   HAL_Configure reads the KeyMint VersionInfo props
+#     ro.build.version.release / ro.build.version.security_patch /
+#     ro.vendor.build.security_patch
+#   once when the HAL process starts, and those change with every OTA
+#   (16.0.8.302 = 2026-06-01, 16.0.9 = 2026-07-01, 16.1 = 2026-08-01,
+#   ColorOS 17 = 2026-09-01).  Starting the HAL here pinned the stale
+#   build-time values, so dynamic patch-date overrides came too late and
+#   decryption failed on every OTA that bumped the date.
+#   The props are read dynamically from the installed system/vendor by
+#   trustonic_start.sh, which then starts the HALs + keystore2 and sets
+#   sys.op60f9l1.tee_ready=1.  TWRP's patch (patch_twrp.py) waits for that flag
+#   before DecryptData().
 #
 # Note: does not need the stock vendor partition; the TEE stack is the bundled
 #       one in the recovery ramdisk's /vendor.
@@ -57,78 +72,7 @@ while [ "$i" -lt 30 ]; do
     i=$((i + 1))
 done
 echo "early_tee: waited ${i}s for mobicore, stable=${stable}, svc=$(getprop init.svc.mobicore)"
+# Let trustonic_start.sh skip its own 3s stability loop.
+[ "$stable" -ge 3 ] && setprop sys.op60f9l1.mobicore_ok 1
 
-# 2b) Dynamic KeyMint VersionInfo (BEFORE the KeyMint HAL starts).
-#
-# The /metadata keyblob is bound to:
-#   os_version        = ro.build.version.release
-#   os_patchlevel     = ro.build.version.security_patch
-#   vendor_patchlevel = ro.vendor.build.security_patch
-# and each OTA bumps them (16.0.8.302 -> 2026-06-01, 16.0.9 -> 2026-07-01,
-# 16.1 -> 2026-08-01).  HAL_Configure reads these props once when the KeyMint
-# HAL process starts; a stale value makes keystore2 begin() return
-# KEY_REQUIRES_UPGRADE and metadata decryption fails.
-#
-# This runs in post-fs-data, BEFORE TWRP has mapped the super logical
-# partitions, so map the active slot's system/vendor ourselves with lptools,
-# read their build.prop, unmount/unmap again (leaving the mapper clean for
-# TWRP), then override the recovery props with resetprop.  Overriding here
-# (instead of only in trustonic_start.sh, which runs after TWRP sets
-# twrp.storage.ready) is what makes the HAL pick the fresh values up: by then
-# keymint-trustonic is already running with the old VersionInfo.
-dyn_slot="$(getprop ro.boot.slot_suffix)"
-dyn_sys_mnt=/tmp/dyn_sys
-dyn_ven_mnt=/tmp/dyn_ven
-dyn_release=""
-dyn_sys_patch=""
-dyn_ven_patch=""
-mkdir -p /dev/block/mapper 2>/dev/null
-for _p in "system${dyn_slot}" "vendor${dyn_slot}"; do
-    lptools map "$_p" >/dev/null 2>&1
-done
-mkdir -p "$dyn_sys_mnt" "$dyn_ven_mnt" 2>/dev/null
-if [ -e "/dev/block/mapper/system${dyn_slot}" ] && \
-   mount -t erofs -o ro "/dev/block/mapper/system${dyn_slot}" "$dyn_sys_mnt" 2>/dev/null; then
-    dyn_release="$(grep -m1 '^ro.build.version.release=' "$dyn_sys_mnt/system/build.prop" 2>/dev/null | cut -d= -f2)"
-    dyn_sys_patch="$(grep -m1 '^ro.build.version.security_patch=' "$dyn_sys_mnt/system/build.prop" 2>/dev/null | cut -d= -f2)"
-    umount "$dyn_sys_mnt" 2>/dev/null
-fi
-if [ -e "/dev/block/mapper/vendor${dyn_slot}" ] && \
-   mount -t erofs -o ro "/dev/block/mapper/vendor${dyn_slot}" "$dyn_ven_mnt" 2>/dev/null; then
-    dyn_ven_patch="$(grep -m1 '^ro.vendor.build.security_patch=' "$dyn_ven_mnt/build.prop" 2>/dev/null | cut -d= -f2)"
-    umount "$dyn_ven_mnt" 2>/dev/null
-fi
-rmdir "$dyn_sys_mnt" "$dyn_ven_mnt" 2>/dev/null
-lptools unmap "system${dyn_slot}" >/dev/null 2>&1
-lptools unmap "vendor${dyn_slot}" >/dev/null 2>&1
-if [ -n "$dyn_release" ]; then
-    resetprop ro.build.version.release "$dyn_release" 2>/dev/null
-    resetprop ro.build.version.release_or_codename "$dyn_release" 2>/dev/null
-fi
-if [ -n "$dyn_sys_patch" ]; then
-    resetprop ro.build.version.security_patch "$dyn_sys_patch" 2>/dev/null
-fi
-if [ -n "$dyn_ven_patch" ]; then
-    resetprop ro.vendor.build.security_patch "$dyn_ven_patch" 2>/dev/null
-fi
-echo "early_tee: dynamic version info: release=${dyn_release:-<keep>} system_patch=${dyn_sys_patch:-<keep>} vendor_patch=${dyn_ven_patch:-<keep>}"
-
-# 3) KeyMint / Gatekeeper HALs
-setprop ctl.start vendor.keymint-trustonic
-setprop ctl.start vendor.gatekeeper-default
-j=0
-while [ "$j" -lt 30 ]; do
-    [ "$(getprop init.svc.vendor.keymint-trustonic)" = "running" ] && break
-    sleep 1
-    j=$((j + 1))
-done
-echo "early_tee: keymint=$(getprop init.svc.vendor.keymint-trustonic) gatekeeper=$(getprop init.svc.vendor.gatekeeper-default) after ${j}s"
-
-# 4) keystore2.  Its rc trigger (on init.svc.vendor.keymint-trustonic=running)
-#    would not run until this exec finishes (action queue is blocked while an
-#    exec service is running), so start it explicitly.
-setprop ctl.start keystore2
-sleep 2
-echo "early_tee: keystore2=$(getprop init.svc.keystore2)"
-
-echo "early_tee: done"
+echo "early_tee: done (TEE daemon up; KeyMint/keystore2 start from trustonic_start.sh after dynamic props)"
