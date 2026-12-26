@@ -12,9 +12,7 @@
  * a finger goes down, which reproduces the tap feedback users expect.
  *
  * The motor is a plain ERM driven through a regulator: it needs roughly
- * 150 ms of drive just to spin up and be felt (30/100 ms pulses are not
- * felt), so a 250 ms pulse is used to leave margin for the cold-start
- * regulator ramp-up (a bare 150 ms pulse was flaky on first touches).
+ * 150 ms of drive to spin up and be felt (30/100 ms pulses are not felt).
  *
  * Settings integration: TWRP's Settings -> vibration sliders store
  * "tw_button_vibrate" (button/keyboard/action durations, and the
@@ -25,9 +23,10 @@
  * reads that file on every touch:
  *   - tw_disable_haptics != 0        -> no vibration
  *   - tw_button_vibrate == 0         -> no vibration
- *   - tw_button_vibrate == N (1..300)-> pulse = N + 170 ms (so the default
- *                                       slider value 80 gives 250 ms)
- *   - no file / no key               -> 250 ms
+ *   - tw_button_vibrate == N (1..300)-> pulse = N + 70 ms (so the default
+ *                                       slider value 80 gives 150 ms, a
+ *                                       duration that is actually felt)
+ *   - no file / no key               -> 150 ms
  * A debug override still exists: /tmp/vibrator_touchd_ms (milliseconds,
  * highest priority; 0 disables).
  */
@@ -46,8 +45,8 @@
 #define PULSE_FILE "/tmp/vibrator_touchd_ms"
 #define SETTINGS_FILE "/mnt/vendor/persist/TWRP/.twrp_settings"
 #define SETTINGS_VERSION 0x00010010u
-#define DEFAULT_PULSE_MS 250
-#define SETTINGS_OFFSET_MS 170
+#define DEFAULT_PULSE_MS 150
+#define SETTINGS_OFFSET_MS 70
 #define MAX_PULSE_MS 600
 #define DEBOUNCE_MS 60
 
