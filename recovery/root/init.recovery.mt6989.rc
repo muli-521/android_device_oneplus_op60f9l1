@@ -65,9 +65,15 @@ on property:twrp.storage.ready=1
     # TWRP's lpmapper has created the super logical partitions by now.
     start mount-vendor
 
-on property:ro.vendor.trustonic.ready=true
-    start vendor.keymint-trustonic
-    start vendor.gatekeeper-default
+# NOTE: do NOT start the KeyMint/Gatekeeper HALs from
+# "ro.vendor.trustonic.ready=true".  That prop flips while early_tee.sh is
+# still waiting for mcDriverDaemon, i.e. BEFORE early_tee.sh overrides the
+# dynamic KeyMint VersionInfo props (release / security_patch /
+# vendor.security_patch); HAL_Configure reads those once at process start, so
+# an early start would pin the stale build-time values and metadata decryption
+# would fail ("Unable to decrypt metadata encryption") whenever an OTA bumps
+# the patch date.  early_tee.sh starts the HALs itself right after the
+# override; trustonic_start.sh remains only as the late fallback.
 
 on boot
     # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
