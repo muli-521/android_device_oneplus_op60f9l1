@@ -72,6 +72,11 @@ on property:ro.vendor.trustonic.ready=true
 on boot
     # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
     setprop sys.usb.config adb
+    # Start the touch-driven vibration helper.  This daemon is marked
+    # "disabled" (so it is not pulled in by any class_start) and must be
+    # started explicitly here; otherwise there is no vibration at all after
+    # a reboot.
+    start vibrator_touchd
 
 # ---------------------------------------------------------------------------
 # USB configfs MTP (TWRP userspace MTP over FunctionFS)
