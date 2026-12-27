@@ -233,26 +233,42 @@ def cpio_newc_filter(data: bytes, keep) -> bytes:
     return bytes(out)
 
 
-PLATFORM_KEEP = (
-    "lib",
-    "lib/modules",
-    "first_stage_ramdisk",
+# Keep the EXACT same layout as the device-tree's prebuilt/platform directory:
+# kernel modules + module list metadata + first_stage fstab ONLY.
+# Do NOT keep the whole first_stage_ramdisk/ directory: fsck.f2fs, snapuserd,
+# linker64, libc... add ~3.5 MB compressed (17 platform grew from 12.2 MB to
+# 15.7 MB) and push the whole vendor_boot logical image to ~65.7 MB.  On
+# op60f9l1 (ColorOS 17, 64 MiB vendor_boot) such an image fails to boot;
+# 62.2 MB is verified working.
+PLATFORM_MODULE_LIST_FILES = (
+    "modules.alias",
+    "modules.dep",
+    "modules.load",
+    "modules.load.recovery",
+    "modules.softdep",
 )
+
+# Empirically verified upper bound for --mode cross logical image size (lz4
+# legacy fragments only; gzip/xz/zstd fragments are NOT unpacked by the kernel
+# here). Verified working: 62,205,952 bytes; failing: 65,724,416 bytes.
+CROSS_MAX_LOGICAL = 64000000
 
 
 def _keep_platform_entry(name: str) -> bool:
-    for prefix in PLATFORM_KEEP:
-        if name == prefix or name.startswith(prefix + "/"):
-            return True
-    return False
+    if name in ("lib", "lib/modules"):
+        return True
+    if name.startswith("lib/modules/"):
+        base = name.rsplit("/", 1)[-1]
+        return base.endswith(".ko") or base in PLATFORM_MODULE_LIST_FILES
+    return name in ("first_stage_ramdisk", "first_stage_ramdisk/fstab.mt6989")
 
 
 def trim_platform_fragment(fragment: bytes) -> bytes:
-    """Stock PLATFORM fragment -> modules + first-stage fstab only, lz4 legacy."""
+    """Stock PLATFORM fragment -> prebuilt-style modules + fstab, lz4 legacy."""
     raw = decompress_any(fragment)
     filtered = cpio_newc_filter(raw, _keep_platform_entry)
     out = lz4_legacy(filtered)
-    print("platform fragment: %d -> %d bytes (modules + first_stage only)"
+    print("platform fragment: %d -> %d bytes (modules + module lists + fstab)"
           % (len(fragment), len(out)))
     return out
 
@@ -372,10 +388,12 @@ def main():
             m = re.search(r"VBMeta size:\s+(\d+) bytes", avb["info"])
             vbmeta_reserve = int(m.group(1)) if m else 640
         limit = stock_size - (64 if not args.skip_avb else 0) - vbmeta_reserve
-        if len(raw) > limit:
+        cross_limit = min(limit, CROSS_MAX_LOGICAL)
+        if len(raw) > cross_limit:
             raise SystemExit(
                 "cross image too large: logical image %d bytes exceeds limit %d "
-                "(need to free %d bytes)" % (len(raw), limit, len(raw) - limit))
+                "(need to free %d bytes; >~64 MB logical images fail to boot "
+                "on this device)" % (len(raw), cross_limit, len(raw) - cross_limit))
         print("mode cross: logical image %d bytes, limit %d, free %d bytes"
               % (len(raw), limit, limit - len(raw)))
 
