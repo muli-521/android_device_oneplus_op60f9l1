@@ -395,7 +395,7 @@ def main():
             print("wrote %s (%d bytes)" % (args.out, os.path.getsize(args.out)))
             if args.out_aosp:
                 with open(args.out_aosp, "wb") as fh:
-                    fh.write(raw + b"\x00" * (stock_size - len(raw)))
+                    fh.write(raw)
                 print("wrote %s (%d bytes, no AVB footer)"
                       % (args.out_aosp, os.path.getsize(args.out_aosp)))
             if avb:
