@@ -191,17 +191,12 @@ service trustonic-start /system/bin/sh /trustonic_start.sh
     oneshot
     seclabel u:r:su:s0
 
-# Stock AIDL vibrator HAL (from /odm).  Needs the framework and device VINTF
-# entries for android.hardware.vibrator IVibrator/default.
-service vendor.oplus.vibrator /mnt/odm/bin/hw/vendor.oplus.hardware.vibrator-service
-    class late_start
-    user system
-    group system input
-    setenv LD_LIBRARY_PATH /mnt/vendor/lib64:/mnt/odm/lib64:/system/lib64
-    setenv RICHTAP_DEVICE_PATH /dev/awinic_haptic
-    setenv ENV_RICHTAP_CONFIG_PATH /mnt/odm/etc/aac_richtap.config
-    disabled
-    seclabel u:r:su:s0
+# stock AIDL vibrator HAL (from /odm) intentionally has NO service here:
+# it cannot drive this regulator-vibrator motor in recovery (`vibrator device
+# is unknown`) and being loaded from /mnt/odm kept the odm_a device-mapper
+# mapping busy, which broke Format Data
+# (`E:Unable to unmap dynamic partitions`).  Haptics are done by
+# patch_haptics.py directly on /sys/class/leds/vibrator/brightness.
 
 # Legacy touch-only vibration helper (regulator-vibrator LED class device).
 # No longer started: patch_haptics.py makes TWRP's vibrate() pulse the LED
