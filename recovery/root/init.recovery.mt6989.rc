@@ -91,11 +91,12 @@ on boot
     # "default" and "hal"), so start it explicitly here.  Must be running
     # before TWRP calls update_engine_sideload.
     start vendor.boot-default
-    # Start the touch-driven vibration helper.  This daemon is marked
-    # "disabled" (so it is not pulled in by any class_start) and must be
-    # started explicitly here; otherwise there is no vibration at all after
-    # a reboot.
-    start vibrator_touchd
+    # Haptics: TWRP's vibrate() is patched (patch_haptics.py) to pulse
+    # /sys/class/leds/vibrator/brightness per channel, so the button /
+    # keyboard / action sliders each drive the motor themselves.  The old
+    # touch-only vibrator_touchd daemon is intentionally NOT started: it
+    # pulsed tw_button_vibrate on every finger-down and masked the other
+    # two channels.
 
 # ---------------------------------------------------------------------------
 # USB configfs MTP (TWRP userspace MTP over FunctionFS)
@@ -192,10 +193,10 @@ service vendor.oplus.vibrator /mnt/odm/bin/hw/vendor.oplus.hardware.vibrator-ser
     disabled
     seclabel u:r:su:s0
 
-# Touch-driven vibration helper (regulator-vibrator LED class device).
-# The stock Oplus AIDL vibrator HAL cannot drive this hardware in recovery
-# ("vibrator device is unknown"), so this daemon pulses
-# /sys/class/leds/vibrator/brightness on finger-down events.
+# Legacy touch-only vibration helper (regulator-vibrator LED class device).
+# No longer started: patch_haptics.py makes TWRP's vibrate() pulse the LED
+# itself for the button / keyboard / action channels.  Kept (disabled) for
+# debugging with /tmp/vibrator_touchd_ms.
 service vibrator_touchd /system/bin/vibrator_touchd
     class late_start
     user root
