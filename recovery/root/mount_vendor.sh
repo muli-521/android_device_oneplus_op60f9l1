@@ -67,8 +67,15 @@ echo "mount_vendor: vendor=$( [ -d /mnt/vendor/bin ] && echo ok || echo fail ) o
 setprop ctl.start mobicore
 setprop ctl.start trustonic-start
 
-# The vibrator HAL needs the odm side; start it once odm is there.
-setprop ctl.start vendor.oplus.vibrator
 # Haptics are driven directly by TWRP's vibrate() (patch_haptics.py pulses
-# /sys/class/leds/vibrator/brightness per button/keyboard/action channel), so
-# the legacy touch-only vibrator_touchd daemon is not started anymore.
+# /sys/class/leds/vibrator/brightness per button/keyboard/action channel).
+# Neither the legacy touch-only vibrator_touchd daemon nor the stock Oplus
+# AIDL vibrator HAL is started anymore:
+#   * vibrator_touchd pulsed tw_button_vibrate on every finger-down, masking
+#     the keyboard / action channels;
+#   * vendor.oplus.vibrator is started from /mnt/odm and keeps files on the
+#     odm_a filesystem mapped/open, so the odm_a device-mapper mapping stays
+#     busy.  Format Data -> CheckPendingMerges -> UnmapSuperDevices then fails
+#     at dm.DeleteDeviceIfExists("odm_a") (EBUSY) and the wipe aborts with
+#     "E:Unable to unmap dynamic partitions".  The stock HAL can't drive this
+#     regulator-vibrator hardware in recovery anyway.
