@@ -84,6 +84,13 @@ on property:twrp.storage.ready=1
 on boot
     # Show adb by default, like stock recovery (persist.sys.usb.config=adb).
     setprop sys.usb.config adb
+    # AIDL boot HAL (IBootControl) used by update_engine_sideload when
+    # flashing an A/B OTA zip (payload.bin).  The recovery module
+    # android.hardware.boot-service.default_recovery puts its service in
+    # class early_hal, which TWRP never class_starts (TWRP only starts
+    # "default" and "hal"), so start it explicitly here.  Must be running
+    # before TWRP calls update_engine_sideload.
+    start vendor.boot-default
     # Start the touch-driven vibration helper.  This daemon is marked
     # "disabled" (so it is not pulled in by any class_start) and must be
     # started explicitly here; otherwise there is no vibration at all after
