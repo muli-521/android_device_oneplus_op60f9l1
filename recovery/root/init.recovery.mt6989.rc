@@ -11,7 +11,8 @@ on init
     setprop sys.usb.configfs 1
     setprop sys.usb.controller "11201000.usb0"
     setprop vendor.usb.controller "11201000.usb0"
-    # mtk_plpath_utils is not required for bring-up; keep its nodes for fastbootd.
+    # Keep the preloader_raw by-name symlinks for fastbootd; the actual
+    # dm-linear mappings pl_a / pl_b are created in post-fs-data below.
     symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
     symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
 
@@ -53,6 +54,15 @@ on fs
 # triggered on that property) always lost the race and metadata decryption
 # failed at boot.
 on post-fs-data
+    # Preloader raw dm-linear mappings (pl_a / pl_b over /dev/block/sda|sdb).
+    # Stock first-stage init creates them with MediaTek's mtk_plpath_utils;
+    # update_engine_sideload resolves /dev/block/by-name/preloader_raw_<slot>
+    # for the preloader_raw partition of a payload.bin OTA.  Without the
+    # mapping the symlink dangles and the OTA aborts while parsing the
+    # manifest: "Device file ... preloader_raw_a does not exist" ->
+    # ErrorCode::kInstallDeviceOpenError (7).
+    chmod 0755 /system/bin/mtk_plpath_utils
+    exec u:r:su:s0 root root -- /system/bin/mtk_plpath_utils
     # NOTE: `exec` must carry an explicit seclabel.  Without one init calls
     # ComputeContextFromExecutable() on /system/bin/sh and refuses to fork when
     # the filesystem label yields no domain transition from init ("File ... has
