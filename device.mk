@@ -90,6 +90,7 @@ PRODUCT_BUILD_ODM_DLKM_IMAGE := false
 PRODUCT_PACKAGES += \
     android.hardware.boot-V1-ndk.recovery \
     android.hardware.boot@1.1.recovery \
+    android.hardware.boot-service.default_recovery \
     android.hardware.fastboot-service.example_recovery \
     android.hardware.health-service.example_recovery \
     fastbootd \
