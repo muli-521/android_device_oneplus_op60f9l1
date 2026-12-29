@@ -173,3 +173,15 @@ PRODUCT_PACKAGES += \
 # The stock recovery getprop reports persist.sys.locale=zh-Hans-CN and
 # persist.sys.usb.config=adb; TWRP sets sys.usb.config itself in
 # init.recovery.mt6989.rc, so do not force persist.sys.usb.config here.
+
+# ---------------------------------------------------------------------------
+# Recovery OTA verification keys.
+# TWRP's recovery otacerts.zip only carries the default (lineage) key, so
+# "verify zip signature" on an official ColorOS OTA package always fails.
+# ColorOS signs full OTA zips with the key shipped in the stock system's
+# /my_engineering/etc/security/otacerts.zip (local_OTA.x509.pem).  Adding it
+# here puts it into recovery's /system/etc/security/otacerts.zip alongside the
+# default key so stock packages verify correctly.
+# ---------------------------------------------------------------------------
+PRODUCT_EXTRA_RECOVERY_KEYS += \
+    $(DEVICE_PATH)/prebuilt/otacerts/local_OTA
